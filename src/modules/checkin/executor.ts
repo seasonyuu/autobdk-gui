@@ -6,7 +6,7 @@ import { parseTimestamp } from '../../utils/date';
  * 负责执行补签流程
  */
 export class CheckinExecutor {
-  constructor(private csrf: string) {}
+  constructor(private csrf: string, private canContinue: () => boolean = () => true) {}
 
   /**
    * 执行补签流程
@@ -29,6 +29,7 @@ export class CheckinExecutor {
 
     // 2. 逐个提交补签
     for (let i = 0; i < items.length; i++) {
+      if (!this.canContinue()) throw new Error('登录状态已变化，剩余申请未提交');
       const item = items[i];
 
       // 更新状态为处理中
@@ -80,6 +81,7 @@ export class CheckinExecutor {
     let lastError: string | undefined;
 
     for (let retry = 0; retry < 5; retry++) {
+      if (!this.canContinue()) throw new Error('登录状态已变化，剩余申请未提交');
       const result = await window.electronAPI?.startAttendanceApproval?.(
         this.csrf,
         approval

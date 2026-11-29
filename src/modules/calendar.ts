@@ -1,291 +1,95 @@
-import { AttendanceClockType, type AttendanceRecordSummary, type IAttendanceRecordList } from '../types';
+import { AttendanceClockType, type AttendanceRecordSummary, type IAttendanceRecordList, type AttendanceSignTime } from '../types';
 import { escapeHtml } from '../utils/dom';
 import { iconSvg } from '../utils/icons';
-
-/**
- * 日历管理器
- * 负责日历的渲染和显示
- */
+export function chooseDate(records: AttendanceRecordSummary[], previous?: number): number | undefined {
+    const days = records.filter(record => record.monthStatus === 0).sort((a, b) => a.date - b.date);
+    return days.find(record => record.date === previous)?.date
+        ?? days.find(record => record.isToday === 1)?.date
+        ?? days.find(record => record.situation === -1)?.date
+        ?? days[0]?.date;
+}
+export function canShowTimes(data: IAttendanceRecordList): boolean {
+    return Boolean(data.isShowClockTime && data.showClockTime);
+}
 export class CalendarManager {
-  private detailDialog: HTMLDivElement | null = null;
-  private readonly closeDetailDialogOnEscape = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      this.hideDetailDialog();
-    }
-  };
-
-  constructor(private container: HTMLDivElement) {}
-
-  /**
-   * 渲染日历
-   */
-  render(attendanceData: IAttendanceRecordList, onMonthChange: (offset: number) => void): void {
-    if (!this.container || !attendanceData.records) return;
-
-    const { records, attendanceArchive } = attendanceData;
-
-    // Parse year and month from yearmo (e.g., "202511")
-    const yearmo = attendanceArchive.yearmo;
-    const year = parseInt(yearmo.substring(0, 4));
-    const month = parseInt(yearmo.substring(4, 6));
-
-    // Create calendar header
-    const monthNames = [
-      '一月',
-      '二月',
-      '三月',
-      '四月',
-      '五月',
-      '六月',
-      '七月',
-      '八月',
-      '九月',
-      '十月',
-      '十一月',
-      '十二月',
-    ];
-
-    let calendarHTML = `
-      <div class="calendar-header">
-        <button class="calendar-nav-btn" id="prev-month-btn">${iconSvg('chevron-left')}<span>上月</span></button>
-        <div class="calendar-title">
-          <h3>${year}年 ${monthNames[month - 1]}</h3>
-          <div class="calendar-period">${attendanceArchive.begin} - ${attendanceArchive.end}</div>
-        </div>
-        <button class="calendar-nav-btn" id="next-month-btn"><span>下月</span>${iconSvg('chevron-right')}</button>
-      </div>
-      <div class="calendar-weekdays">
-        <div class="weekday">日</div>
-        <div class="weekday">一</div>
-        <div class="weekday">二</div>
-        <div class="weekday">三</div>
-        <div class="weekday">四</div>
-        <div class="weekday">五</div>
-        <div class="weekday">六</div>
-      </div>
-      <div class="calendar-days">
-    `;
-
-    // Find the first day to determine starting position
-    const firstRecord = records.find(
-      (record: AttendanceRecordSummary) => record.monthStatus === 0 || record.monthStatus === -1
-    );
-    if (!firstRecord) {
-      this.container.innerHTML =
-        '<div class="calendar-error">无法解析考勤数据</div>';
-      return;
-    }
-
-    // Get first day of month from timestamp
-    const firstDate = new Date(firstRecord.time * 1000);
-    const firstDayOfMonth = new Date(
-      firstDate.getFullYear(),
-      firstDate.getMonth(),
-      1
-    );
-    const startDayOfWeek = firstDayOfMonth.getDay(); // 0 = Sunday
-
-    // Add empty cells for days before the month starts
-    for (let i = 0; i < startDayOfWeek; i++) {
-      calendarHTML += '<div class="calendar-day empty"></div>';
-    }
-
-    // Render each day
-    records.forEach((record: AttendanceRecordSummary) => {
-      // Skip days from previous/next month
-      if (record.monthStatus === -1 || record.monthStatus === 1) {
-        return;
-      }
-
-      const date = record.date;
-      const isToday = record.isToday === 1;
-      const isWorkday = record.isWorkday === 1;
-      const situation = record.situation; // 0 = normal, -1 = abnormal
-      const lunarShow = record.lunarShow || '';
-
-      let dayClass = 'calendar-day';
-      if (isToday) dayClass += ' today';
-      if (!isWorkday) dayClass += ' weekend';
-      if (situation === -1) dayClass += ' abnormal';
-
-      let statusText = '';
-      if (record.detailInfo?.signTimeList) {
-        const statusDescList = record.detailInfo.signTimeList
-          .filter((signTime) => signTime.statusDesc)
-          .map((signTime) => signTime.statusDesc);
-        if (statusDescList.length > 0) {
-          const statusSummary = statusDescList.join(', ');
-          const escapedStatusSummary = escapeHtml(statusSummary);
-          statusText = `<div class="day-status" title="${escapedStatusSummary}">${escapedStatusSummary}</div>`;
+    private data: IAttendanceRecordList | null = null;
+    private selected?: number;
+    private onSelectDate: (record: AttendanceRecordSummary) => void = () => undefined;
+    constructor(private container: HTMLDivElement) { }
+    render(data: IAttendanceRecordList, onSelectDate: (record: AttendanceRecordSummary) => void): void {
+        const restoreFocus = this.container.contains(document.activeElement);
+        const previous = this.data?.attendanceArchive.yearmo === data.attendanceArchive.yearmo ? this.selected : undefined;
+        this.data = data;
+        this.onSelectDate = onSelectDate;
+        this.selected = chooseDate(data.records, previous);
+        const yearmo = data.attendanceArchive.yearmo;
+        const year = Number(yearmo.slice(0, 4));
+        const month = Number(yearmo.slice(4, 6));
+        const offset = new Date(year, month - 1, 1).getDay();
+        const count = new Date(year, month, 0).getDate();
+        const weeks = Math.ceil((offset + count) / 7);
+        const records = new Map(data.records.filter(record => record.monthStatus === 0).map(record => [record.date, record]));
+        const cells: string[] = [];
+        for (let slot = 0; slot < weeks * 7; slot++) {
+            const date = slot - offset + 1;
+            const record = records.get(date);
+            if (date < 1 || date > count) {
+                cells.push('<div class="calendar-day empty" aria-hidden="true"></div>');
+                continue;
+            }
+            const classes = ['calendar-day', record?.isToday === 1 ? 'today' : '', record?.isWorkday === 0 ? 'weekend' : '', record?.situation === -1 ? 'abnormal' : '', date === this.selected ? 'selected' : ''].join(' ');
+            const signs = record?.detailInfo?.signTimeList || [];
+            const message = signs.map(sign => sign.statusDesc).filter(Boolean).join('、') || (record?.situation === -1 ? '考勤异常' : '');
+            const times = canShowTimes(data) ? `<div class="day-times"><span>上 ${escapeHtml(signs.find(sign => sign.clockAttribution === 1)?.clockTime || '—')}</span><span>下 ${escapeHtml(signs.find(sign => sign.clockAttribution === 2)?.clockTime || '—')}</span></div>` : '';
+            cells.push(`<button class="${classes}" data-date="${date}" ${record ? '' : 'disabled'} tabindex="${date === this.selected ? 0 : -1}" aria-pressed="${date === this.selected}" aria-label="${month}月${date}日${message ? `，${escapeHtml(message)}` : ''}"><span class="day-heading"><span class="day-lunar">${escapeHtml(record?.lunarShow || '')}</span><span class="day-number">${date}</span></span>${times}${message ? `<span class="day-status" title="${escapeHtml(message)}">${iconSvg('alert-circle')}<span>${escapeHtml(message)}</span></span>` : ''}</button>`);
         }
-      }
-
-      calendarHTML += `
-        <div class="${dayClass}" data-date="${date}" role="button" tabindex="0" aria-label="查看 ${date} 日考勤详情">
-          <div class="day-number">${date}</div>
-          ${lunarShow ? `<div class="day-lunar">${escapeHtml(lunarShow)}</div>` : ''}
-          ${statusText}
-        </div>
-      `;
-    });
-
-    calendarHTML += '</div>';
-
-    this.container.innerHTML = calendarHTML;
-
-    // Add event listeners for navigation buttons
-    const prevBtn = document.getElementById('prev-month-btn') as HTMLButtonElement;
-    const nextBtn = document.getElementById('next-month-btn') as HTMLButtonElement;
-
-    if (prevBtn) {
-      prevBtn.addEventListener('click', () => onMonthChange(-1));
+        this.container.innerHTML = `<div class="calendar-weekdays">${['日', '一', '二', '三', '四', '五', '六'].map(day => `<span class="weekday">${day}</span>`).join('')}</div><div class="calendar-days" style="--weeks:${weeks}">${cells.join('')}</div>`;
+        this.container.querySelectorAll<HTMLButtonElement>('button[data-date]').forEach(button => {
+            button.addEventListener('click', () => this.select(Number(button.dataset.date)));
+            button.addEventListener('keydown', event => {
+                const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+                if (step === undefined)
+                    return;
+                event.preventDefault();
+                this.select(Number(button.dataset.date) + step, true);
+            });
+        });
+        if (this.selected !== undefined)
+            this.select(this.selected, restoreFocus);
     }
-
-    if (nextBtn) {
-      nextBtn.addEventListener('click', () => onMonthChange(1));
+    select(date: number, focus = false): void {
+        const record = this.data?.records.find(item => item.monthStatus === 0 && item.date === date);
+        if (!record)
+            return;
+        this.selected = date;
+        this.container.querySelectorAll<HTMLButtonElement>('button[data-date]').forEach(button => {
+            const selected = Number(button.dataset.date) === date;
+            button.classList.toggle('selected', selected);
+            button.setAttribute('aria-pressed', String(selected));
+            button.tabIndex = selected ? 0 : -1;
+            if (selected && focus)
+                button.focus();
+        });
+        this.onSelectDate(record);
     }
-
-    this.container.querySelectorAll<HTMLElement>('.calendar-day:not(.empty)').forEach((dayEl) => {
-      const day = Number(dayEl.dataset.date);
-      const record = records.find((item) => item.date === day && item.monthStatus === 0);
-      if (!record) return;
-
-      dayEl.addEventListener('click', () => this.showDetailDialog(record));
-      dayEl.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-
-        event.preventDefault();
-        this.showDetailDialog(record);
-      });
-    });
-
-    console.log('Calendar rendered');
-  }
-
-  /**
-   * 显示日期详情对话框
-   */
-  private showDetailDialog(record: AttendanceRecordSummary): void {
-    const dialog = this.ensureDetailDialog();
-    dialog.innerHTML = this.renderDetailDialog(record);
-    dialog.classList.remove('hidden');
-
-    const closeBtn = dialog.querySelector<HTMLButtonElement>('.calendar-detail-close');
-    closeBtn?.addEventListener('click', () => this.hideDetailDialog());
-    closeBtn?.focus();
-
-    document.addEventListener('keydown', this.closeDetailDialogOnEscape);
-  }
-
-  private hideDetailDialog(): void {
-    this.detailDialog?.classList.add('hidden');
-    document.removeEventListener('keydown', this.closeDetailDialogOnEscape);
-  }
-
-  private ensureDetailDialog(): HTMLDivElement {
-    if (this.detailDialog) return this.detailDialog;
-
-    const dialog = document.createElement('div');
-    dialog.className = 'dialog-overlay calendar-detail-overlay hidden';
-    dialog.addEventListener('click', (event) => {
-      if (event.target === dialog) {
-        this.hideDetailDialog();
-      }
-    });
-
-    document.body.appendChild(dialog);
-    this.detailDialog = dialog;
-    return dialog;
-  }
-
-  private renderDetailDialog(record: AttendanceRecordSummary): string {
-    const recordDate = new Date(record.time * 1000);
-    const dateTitle = `${recordDate.getFullYear()}年${recordDate.getMonth() + 1}月${record.date}日`;
-    const workdayText = record.isWorkday === 1 ? '工作日' : '休息日';
-    const situationText = record.situation === -1 ? '考勤异常' : '考勤正常';
-    const situationClass = record.situation === -1 ? 'is-warning' : 'is-normal';
-    const signTimeList = record.detailInfo?.signTimeList || [];
-    const abnormalMessages = signTimeList
-      .map((item) => item.statusDesc)
-      .filter((statusDesc) => statusDesc);
-
-    const signRows = signTimeList.length > 0
-      ? signTimeList
-        .map((item) => {
-          const statusDesc = item.statusDesc || '正常';
-          const rowClass = item.statusDesc ? 'has-warning' : 'is-normal';
-
-          return `
-            <div class="calendar-detail-record ${rowClass}">
-              <div class="calendar-detail-record-main">
-                <span class="calendar-detail-record-type">${escapeHtml(item.rangeName || AttendanceClockType[item.clockAttribution])}</span>
-                <span class="calendar-detail-record-time">${escapeHtml(item.clockTime || '--:--')}</span>
-              </div>
-              <div class="calendar-detail-record-status">${escapeHtml(statusDesc)}</div>
-            </div>
-          `;
-        })
-        .join('')
-      : `
-        <div class="calendar-detail-empty">
-          ${iconSvg('clock')}
-          <span>暂无打卡明细</span>
-        </div>
-      `;
-
-    const abnormalSummary = abnormalMessages.length > 0
-      ? `<div class="calendar-detail-alert">${iconSvg('alert-circle')}<span>${escapeHtml(abnormalMessages.join('、'))}</span></div>`
-      : '';
-
-    return `
-      <div class="dialog-container calendar-detail-container" role="dialog" aria-modal="true" aria-labelledby="calendar-detail-title">
-        <div class="dialog-header calendar-detail-header">
-          <div>
-            <h3 id="calendar-detail-title">${escapeHtml(dateTitle)}</h3>
-            <div class="calendar-detail-subtitle">${escapeHtml(record.lunarShow || '无农历信息')}</div>
-          </div>
-          <button class="dialog-close-btn calendar-detail-close" aria-label="关闭日期详情">${iconSvg('x')}</button>
-        </div>
-        <div class="dialog-body calendar-detail-body">
-          <div class="calendar-detail-badges">
-            <span class="calendar-detail-badge">${escapeHtml(workdayText)}</span>
-            <span class="calendar-detail-badge ${situationClass}">${escapeHtml(situationText)}</span>
-            ${record.isToday === 1 ? '<span class="calendar-detail-badge is-today">今天</span>' : ''}
-          </div>
-          ${abnormalSummary}
-          <div class="calendar-detail-section-title">打卡明细</div>
-          <div class="calendar-detail-records">
-            ${signRows}
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  /**
-   * 显示加载状态
-   */
-  showLoading(): void {
-    this.container.innerHTML = '<div class="calendar-loading">加载中...</div>';
-  }
-
-  /**
-   * 显示错误信息
-   */
-  showError(message: string): void {
-    this.container.innerHTML = `
-      <div class="calendar-error">
-        <p>无法获取考勤记录</p>
-        <p class="error-detail">${escapeHtml(message)}</p>
-      </div>
-    `;
-  }
-
-  /**
-   * 清空日历
-   */
-  clear(): void {
-    this.hideDetailDialog();
-    this.container.innerHTML = '';
-  }
+    selectAnomaly(direction: number): void {
+        const days = this.data?.records.filter(record => record.monthStatus === 0 && record.situation === -1).map(record => record.date).sort((a, b) => a - b) || [];
+        const date = direction > 0 ? days.find(day => day > (this.selected || 0)) ?? days[0] : [...days].reverse().find(day => day < (this.selected || 0)) ?? days[days.length - 1];
+        if (date !== undefined)
+            this.select(date);
+    }
+    clear(): void { this.data = null; this.selected = undefined; this.container.innerHTML = ''; }
+}
+export function renderDateDetail(record: AttendanceRecordSummary, signs: AttendanceSignTime[], showTimes: boolean, hasAnomalies: boolean): string {
+    const date = new Date(record.time * 1000);
+    const messages = signs.map(sign => sign.statusDesc).filter(Boolean);
+    return `<div class="detail-heading"><h2>${date.getMonth() + 1}月${record.date}日</h2><span class="muted">星期${'日一二三四五六'[date.getDay()]}</span></div>
+    <div class="detail-meta"><span>${record.isWorkday === 1 ? '工作日' : '休息日'}</span><span>${escapeHtml(record.lunarShow || '')}</span>${record.isToday ? '<span>今天</span>' : ''}</div>
+    ${record.situation === -1 ? `<div class="detail-alert">${escapeHtml(messages.join('、') || '考勤异常，请核对打卡记录')}</div>` : `<div class="detail-normal">${iconSvg('check-circle')}<span>${signs.length ? '无异常标记' : '暂无异常标记'}</span></div>`}
+    <div class="detail-label">打卡记录</div>
+    ${signs.length ? signs.map(sign => `<div class="detail-record"><span>${escapeHtml(sign.rangeName || AttendanceClockType[sign.clockAttribution] || '打卡')}</span><time>${showTimes ? escapeHtml(sign.clockTime || '—') : '—'}</time><span class="record-status ${sign.statusDesc ? 'warning' : ''}">${escapeHtml(sign.statusDesc || (sign.clockTime ? '正常' : '暂无打卡时间'))}</span></div>`).join('') : '<p class="muted">暂无打卡明细</p>'}
+    ${!showTimes ? '<p class="muted">当前考勤设置不展示打卡时间。</p>' : ''}
+    <div id="detail-request-state" class="muted" role="status"></div>
+    <section id="date-approvals" class="date-approvals" aria-labelledby="date-approvals-title"></section>
+    <div class="detail-navigation"><button id="prev-anomaly" ${hasAnomalies ? '' : 'disabled'}>上一异常日</button><button id="next-anomaly" ${hasAnomalies ? '' : 'disabled'}>下一异常日</button></div>`;
 }

@@ -46,3 +46,8 @@ export function getAdjacentMonth(yearmo: string, offset: number): string {
 
   return `${newYear}${String(newMonth).padStart(2, '0')}`;
 }
+
+/** Local calendar month for startup and the “本月” action, independent of API defaults. */
+export function getCurrentYearmo(date = new Date()): string {
+  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}`;
+}

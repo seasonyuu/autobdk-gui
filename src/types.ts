@@ -172,3 +172,17 @@ export type AttendanceRecordDetailResult = IpcResult<IAttendanceRecord>;
 export type ApproveBdkFlowResult = IpcResult<IApproveBdkFlow[]>;
 export type NewSignAgainResult = IpcResult<INewSignAgain>;
 export type AttendanceApprovalResult = IpcResult;
+
+export interface AttendanceAnalysis {
+  items: ApprovalItem[];
+  warnings: { date: string; message: string }[];
+}
+export type CheckinPhase = 'idle' | 'analyzing' | 'preview' | 'processing' | 'completed' | 'error';
+export interface CheckinTaskState {
+  phase: CheckinPhase;
+  yearmo: string;
+  settings: CheckinTimeSettings;
+  items: ApprovalItem[];
+  warnings: AttendanceAnalysis['warnings'];
+  error?: string;
+}

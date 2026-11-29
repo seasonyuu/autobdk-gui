@@ -1,7 +1,7 @@
 import type { LoginPreset, IpcResult, SaveLoginPresetRequest } from '../types';
 
-export function initializeLoginPresetDialog(): void {
-  const dialog = document.getElementById('login-preset-dialog') as HTMLDialogElement;
+export function initializeLoginPresetSettings(): { load: () => void; isBusy: () => boolean; cleanup: () => void } {
+  const dialog = document.getElementById('preferences-dialog') as HTMLDialogElement;
   const form = document.getElementById('login-preset-form') as HTMLFormElement;
   const fields = document.getElementById('login-preset-fields') as HTMLFieldSetElement;
   const enabled = document.getElementById('login-preset-enabled') as HTMLInputElement;
@@ -14,8 +14,6 @@ export function initializeLoginPresetDialog(): void {
   const passwordConfirmDialog = document.getElementById('login-password-confirm-dialog') as HTMLDialogElement;
   const clear = document.getElementById('login-preset-clear') as HTMLButtonElement;
   const save = document.getElementById('login-preset-save') as HTMLButtonElement;
-  const close = document.getElementById('login-preset-close') as HTMLButtonElement;
-  const menu = document.getElementById('login-preset-menu-item') as HTMLButtonElement;
   const message = document.getElementById('login-preset-message') as HTMLElement;
   let saved: LoginPreset;
   let passwordAction: 'keep' | 'clear' = 'keep';
@@ -53,7 +51,7 @@ export function initializeLoginPresetDialog(): void {
 
   async function run(operation: () => Promise<IpcResult<LoginPreset>>, success: string): Promise<void> {
     busy = true;
-    fields.disabled = save.disabled = clear.disabled = close.disabled = true;
+    fields.disabled = save.disabled = clear.disabled = true;
     try {
       const result = await operation();
       if (!result.success || !result.data) {
@@ -66,24 +64,19 @@ export function initializeLoginPresetDialog(): void {
       showMessage('登录预设操作失败，请重试。', true);
     } finally {
       busy = false;
-      fields.disabled = save.disabled = clear.disabled = close.disabled = false;
+      fields.disabled = save.disabled = clear.disabled = false;
     }
   }
 
-  menu.addEventListener('click', () => {
-    document.getElementById('settings-dropdown')?.classList.add('hidden');
+  const load = (): void => {
     populate({ enabled: false, method: 'phone', account: '', hasPassword: false });
     showMessage('正在读取登录预设…');
-    dialog.showModal();
     void run(() => window.electronAPI.getLoginPreset(), '设置会在下次打开登录页时生效。');
-  });
-  close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  dialog.addEventListener('close', () => {
+  };
+  const cleanup = (): void => {
     if (passwordConfirmDialog.open) passwordConfirmDialog.close('cancel');
     password.value = '';
-    menu.focus();
-  });
+  };
   method.addEventListener('change', updateFields);
   account.addEventListener('input', updateFields);
   enabled.addEventListener('change', updateFields);
@@ -114,4 +107,5 @@ export function initializeLoginPresetDialog(): void {
   clear.addEventListener('click', () => {
     void run(() => window.electronAPI.clearLoginPreset(), '登录预设已清除。');
   });
+  return { load, isBusy: () => busy, cleanup };
 }

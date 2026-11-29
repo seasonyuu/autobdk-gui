@@ -1,544 +1,463 @@
-/**
- * Main renderer process entry point
- */
-
 import './index.css';
 import { AuthManager } from './modules/auth';
-import { CalendarManager } from './modules/calendar';
+import { CalendarManager, canShowTimes, renderDateDetail } from './modules/calendar';
+import { isApprovalList, renderDateApprovals, type DateApprovalState } from './modules/date-approvals';
 import { WebViewManager } from './modules/webview';
 import { CookieManager } from './modules/cookies';
 import { CheckinManager } from './modules/checkin';
+import { CheckinPanel } from './modules/checkin/ui';
 import { SettingsManager } from './modules/settings';
-import { initializeLoginPresetDialog } from './modules/login-preset-settings';
-import { getAdjacentMonth } from './utils/date';
-import { toggleDropdown, closeAllDropdowns } from './utils/dom';
-
-console.log('👋 This message is being logged by "renderer.ts", included via Vite');
-
-// ==================== DOM Elements ====================
-
-const webviewContainer = document.getElementById('webview-container') as HTMLDivElement;
-const leftContent = document.querySelector('.left-content') as HTMLDivElement;
-const calendarContainer = document.getElementById('calendar-container') as HTMLDivElement;
-
-// Top bar elements
-const userMenuBtn = document.getElementById('user-menu-btn') as HTMLButtonElement;
-const userDisplayName = document.getElementById('user-display-name') as HTMLSpanElement;
-const userDropdown = document.getElementById('user-dropdown') as HTMLDivElement;
-const dropdownCompany = document.getElementById('dropdown-company') as HTMLSpanElement;
-const dropdownEmployee = document.getElementById('dropdown-employee') as HTMLSpanElement;
-const dropdownCsrf = document.getElementById('dropdown-csrf') as HTMLDivElement;
-
-// App notice elements
-const appNotice = document.getElementById('app-notice') as HTMLDivElement;
-const appNoticeTitle = document.getElementById('app-notice-title') as HTMLDivElement;
-const appNoticeMessage = document.getElementById('app-notice-message') as HTMLDivElement;
-const appNoticeCloseBtn = document.getElementById('app-notice-close-btn') as HTMLButtonElement;
-
-// App confirm dialog elements
-const appConfirmDialog = document.getElementById('app-confirm-dialog') as HTMLDivElement;
-const appConfirmTitle = document.getElementById('app-confirm-title') as HTMLHeadingElement;
-const appConfirmMessage = document.getElementById('app-confirm-message') as HTMLParagraphElement;
-const appConfirmCloseBtn = document.getElementById('app-confirm-close-btn') as HTMLButtonElement;
-const appConfirmCancelBtn = document.getElementById('app-confirm-cancel-btn') as HTMLButtonElement;
-const appConfirmOkBtn = document.getElementById('app-confirm-ok-btn') as HTMLButtonElement;
-
-// Settings menu elements
-const settingsMenuBtn = document.getElementById('settings-menu-btn') as HTMLButtonElement;
-const settingsDropdown = document.getElementById('settings-dropdown') as HTMLDivElement;
-const checkinSettingsMenuItem = document.getElementById('checkin-settings-menu-item') as HTMLButtonElement;
-const viewCookiesMenuItem = document.getElementById('view-cookies-menu-item') as HTMLButtonElement;
-const openLoginMenuItem = document.getElementById('open-login-menu-item') as HTMLButtonElement;
-const clearCookiesMenuItem = document.getElementById('clear-cookies-menu-item') as HTMLButtonElement;
-
-// Cookie dialog elements
-const cookieDialog = document.getElementById('cookie-dialog') as HTMLDivElement;
-const cookieDialogDisplay = document.getElementById('cookie-dialog-display') as HTMLDivElement;
-const closeDialogBtn = document.getElementById('close-dialog-btn') as HTMLButtonElement;
-
-// Check-in settings dialog elements
-const checkinSettingsDialog = document.getElementById('checkin-settings-dialog') as HTMLDivElement;
-const checkinSettingsCloseBtn = document.getElementById('checkin-settings-close-btn') as HTMLButtonElement;
-const checkinStartTimeInput = document.getElementById('checkin-start-time-input') as HTMLInputElement;
-const checkinEndTimeInput = document.getElementById('checkin-end-time-input') as HTMLInputElement;
-const checkinSettingsMessage = document.getElementById('checkin-settings-message') as HTMLDivElement;
-const checkinSettingsResetBtn = document.getElementById('checkin-settings-reset-btn') as HTMLButtonElement;
-const checkinSettingsSaveBtn = document.getElementById('checkin-settings-save-btn') as HTMLButtonElement;
-
-// Quick check-in elements
-const quickCheckinFab = document.getElementById('quick-checkin-fab') as HTMLButtonElement;
-const checkinDialog = document.getElementById('checkin-dialog') as HTMLDivElement;
-const checkinDialogTitle = document.getElementById('checkin-dialog-title') as HTMLHeadingElement;
-const checkinDialogContent = document.getElementById('checkin-dialog-content') as HTMLDivElement;
-const checkinDialogCloseBtn = document.getElementById('checkin-dialog-close-btn') as HTMLButtonElement;
-
-// ==================== Initialize Managers ====================
-
-const authManager = new AuthManager();
-const calendarManager = new CalendarManager(calendarContainer);
-const webviewManager = new WebViewManager(webviewContainer, leftContent, quickCheckinFab, (message) => showAppNotice('登录预填', message, 'warning'));
-const cookieManager = new CookieManager(showAppConfirm, showAppNotice);
-const settingsManager = new SettingsManager();
-let hasLoginPromptShown = false;
-initializeLoginPresetDialog();
-
-// ==================== Helper Functions ====================
-
-/**
- * Load attendance records for a specific month offset
- */
-async function loadAttendanceForMonth(offset: number): Promise<void> {
-  const csrf = authManager.getCsrf();
-  const currentYearmo = authManager.getYearmo();
-
-  if (!csrf || !currentYearmo) {
-    console.error('Missing csrf or yearmo');
-    return;
-  }
-
-  const targetYearmo = getAdjacentMonth(currentYearmo, offset);
-  console.log(`Loading attendance for ${targetYearmo}...`);
-
-  calendarManager.showLoading();
-
-  try {
-    const result = await window.electronAPI?.getAttendanceRecords?.(csrf, targetYearmo);
-
-    if (result?.success && result.data) {
-      console.log('Attendance records fetched successfully');
-      authManager.setYearmo(result.data.attendanceArchive.yearmo);
-      calendarManager.render(result.data, loadAttendanceForMonth);
-    } else {
-      console.warn('Failed to fetch attendance records:', result?.error);
-      calendarManager.showError(result?.error || '未知错误');
-    }
-  } catch (error) {
-    console.error('Error fetching attendance records:', error);
-    calendarManager.showError('获取考勤记录时出错');
-  }
+import { initializeLoginPresetSettings } from './modules/login-preset-settings';
+import { UIPreferencesManager, setupResizer, type Theme } from './modules/ui-preferences';
+import { getAdjacentMonth, getCurrentYearmo } from './utils/date';
+import type { AttendanceRecordSummary, IAttendanceRecordList } from './types';
+const el = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+const on = (id: string, action: () => void): void => el(id).addEventListener('click', action);
+const auth = new AuthManager();
+const settings = new SettingsManager();
+const preferences = new UIPreferencesManager();
+const calendar = new CalendarManager(el<HTMLDivElement>('calendar-container'));
+const loginPreset = initializeLoginPresetSettings();
+let activeData: IAttendanceRecordList | null = null;
+let requestedMonth: string | undefined;
+let monthRequest = 0;
+let detailRequest = 0;
+let verifying = false;
+let verifyAgain = false;
+let authenticated = false;
+let loginVisible = false;
+let selectedRecord: AttendanceRecordSummary | undefined;
+let settingsTab = 'general';
+let taskHeight = 240;
+let lastRefresh: Date | null = null;
+const monthCache = new Map<string, IAttendanceRecordList>();
+function notice(title: string, message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info'): void {
+    el('app-notice').className = `notice ${type}`;
+    el('app-notice-title').textContent = title;
+    el('app-notice-message').textContent = message;
+    if (el<HTMLDialogElement>('cookie-dialog').open)
+        el('cookie-message').textContent = `${title}：${message}`;
+    if (el<HTMLDialogElement>('preferences-dialog').open)
+        el('preferences-message').textContent = `${title}：${message}`;
 }
-
-/**
- * Load current month's attendance records
- */
-async function loadCurrentMonthAttendance(): Promise<void> {
-  const csrf = authManager.getCsrf();
-
-  if (!csrf) {
-    console.error('No CSRF token available');
-    return;
-  }
-
-  calendarManager.showLoading();
-
-  try {
-    const result = await window.electronAPI?.getAttendanceRecords?.(csrf);
-
-    if (result?.success && result.data) {
-      console.log('Attendance records fetched successfully');
-      authManager.setYearmo(result.data.attendanceArchive.yearmo);
-      calendarManager.render(result.data, loadAttendanceForMonth);
-    } else {
-      console.warn('Failed to fetch attendance records:', result?.error);
-      calendarManager.showError(result?.error || '未知错误');
-    }
-  } catch (error) {
-    console.error('Error fetching attendance records:', error);
-    calendarManager.showError('获取考勤记录时出错');
-  }
+function openDialog(dialog: HTMLDialogElement, trigger?: HTMLElement): void {
+    if (dialog.open)
+        return;
+    const previous = trigger || document.activeElement as HTMLElement;
+    dialog.showModal();
+    dialog.addEventListener('close', () => previous?.focus(), { once: true });
 }
-
-function toMinutes(time: string): number {
-  const [hour, minute] = time.split(':').map(Number);
-  return hour * 60 + minute;
+function confirmAction(title: string, message: string, confirmText = '确认'): Promise<boolean> {
+    const dialog = el<HTMLDialogElement>('app-confirm-dialog');
+    if (dialog.open)
+        return Promise.resolve(false);
+    el('app-confirm-title').textContent = title;
+    el('app-confirm-message').textContent = message;
+    el('app-confirm-ok-btn').textContent = confirmText;
+    dialog.returnValue = 'cancel';
+    openDialog(dialog);
+    return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true }));
 }
-
-function showCheckinSettingsMessage(message: string, type: 'success' | 'error' | 'neutral' = 'neutral'): void {
-  if (!checkinSettingsMessage) return;
-
-  checkinSettingsMessage.textContent = message;
-  checkinSettingsMessage.classList.remove('success', 'error');
-  if (type !== 'neutral') {
-    checkinSettingsMessage.classList.add(type);
-  }
-}
-
-function populateCheckinSettingsForm(): void {
-  const settings = settingsManager.loadCheckinTimeSettings();
-  if (checkinStartTimeInput) checkinStartTimeInput.value = settings.startTime;
-  if (checkinEndTimeInput) checkinEndTimeInput.value = settings.endTime;
-  showCheckinSettingsMessage('当前设置会用于下一次一键打卡分析。');
-}
-
-function openCheckinSettingsDialog(): void {
-  populateCheckinSettingsForm();
-  checkinSettingsDialog?.classList.remove('hidden');
-  checkinStartTimeInput?.focus();
-}
-
-function closeCheckinSettingsDialog(): void {
-  checkinSettingsDialog?.classList.add('hidden');
-}
-
-function saveCheckinSettings(): void {
-  const startTime = checkinStartTimeInput?.value || '';
-  const endTime = checkinEndTimeInput?.value || '';
-
-  if (!startTime || !endTime) {
-    showCheckinSettingsMessage('请填写上班和下班补签时间。', 'error');
-    return;
-  }
-
-  if (toMinutes(startTime) >= toMinutes(endTime)) {
-    showCheckinSettingsMessage('上班补签时间必须早于下班补签时间。', 'error');
-    return;
-  }
-
-  const savedSettings = settingsManager.saveCheckinTimeSettings({ startTime, endTime });
-  if (checkinStartTimeInput) checkinStartTimeInput.value = savedSettings.startTime;
-  if (checkinEndTimeInput) checkinEndTimeInput.value = savedSettings.endTime;
-  showCheckinSettingsMessage('补签时间设置已保存。', 'success');
-}
-
-type AppNoticeType = 'info' | 'success' | 'warning' | 'error';
-
-function showAppNotice(title: string, message: string, type: AppNoticeType = 'info'): void {
-  if (!appNotice || !appNoticeTitle || !appNoticeMessage) return;
-
-  appNoticeTitle.textContent = title;
-  appNoticeMessage.textContent = message;
-  appNotice.classList.remove('hidden', 'info', 'success', 'warning', 'error');
-  appNotice.classList.add(type);
-}
-
-function hideAppNotice(): void {
-  appNotice?.classList.add('hidden');
-}
-
-function showAppConfirm(title: string, message: string, confirmText = '确认'): Promise<boolean> {
-  if (!appConfirmDialog || !appConfirmTitle || !appConfirmMessage || !appConfirmOkBtn || !appConfirmCancelBtn) {
-    return Promise.resolve(false);
-  }
-
-  appConfirmTitle.textContent = title;
-  appConfirmMessage.textContent = message;
-  appConfirmOkBtn.textContent = confirmText;
-  appConfirmDialog.classList.remove('hidden');
-  appConfirmCancelBtn.focus();
-
-  return new Promise((resolve) => {
-    const finish = (confirmed: boolean): void => {
-      appConfirmDialog.classList.add('hidden');
-      appConfirmOkBtn.textContent = '确认';
-      appConfirmOkBtn.removeEventListener('click', onConfirm);
-      appConfirmCancelBtn.removeEventListener('click', onCancel);
-      appConfirmCloseBtn?.removeEventListener('click', onCancel);
-      appConfirmDialog.removeEventListener('click', onOverlayClick);
-      document.removeEventListener('keydown', onKeyDown);
-      resolve(confirmed);
-    };
-
-    const onConfirm = (): void => finish(true);
-    const onCancel = (): void => finish(false);
-    const onOverlayClick = (event: MouseEvent): void => {
-      if (event.target === appConfirmDialog) finish(false);
-    };
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') finish(false);
-    };
-
-    appConfirmOkBtn.addEventListener('click', onConfirm);
-    appConfirmCancelBtn.addEventListener('click', onCancel);
-    appConfirmCloseBtn?.addEventListener('click', onCancel);
-    appConfirmDialog.addEventListener('click', onOverlayClick);
-    document.addEventListener('keydown', onKeyDown);
-  });
-}
-
-function openLoginPageWithNotice(title: string, message: string, type: AppNoticeType = 'warning'): void {
-  // Avoid native alert/confirm: Electron 39 on Windows can break WebView keyboard input after native dialogs.
-  webviewManager.destroy();
-  webviewManager.showLoginPage();
-  showAppNotice(title, message, type);
-}
-
-/**
- * Verify cookies and display user info
- * @param clearOnFailure Whether to clear cookies if verification fails (true for startup, false for cookie updates)
- */
-async function verifyCookiesAndShowInfo(clearOnFailure = false): Promise<void> {
-  authManager.updateTopBarDisplay(userDisplayName, 'loading');
-
-  try {
-    const result = await authManager.verifyCookies(clearOnFailure);
-
-    if (result?.success && result.data) {
-      hasLoginPromptShown = false; // 登录成功后允许下次再次提示
-      hideAppNotice();
-      // Update top bar display
-      authManager.updateTopBarDisplay(userDisplayName, 'loggedIn');
-
-      console.log('Cookie verification successful:', result.data);
-
-      // Destroy WebView when login is successful
-      webviewManager.destroy();
-
-      // Fetch attendance records
-      await loadCurrentMonthAttendance();
-    } else {
-      // Update top bar to show not logged in
-      authManager.updateTopBarDisplay(userDisplayName, 'loggedOut');
-
-      console.log('Cookie verification failed:', result?.error);
-
-      if (!hasLoginPromptShown) {
-        hasLoginPromptShown = true;
-        openLoginPageWithNotice(
-          '登录状态已失效',
-          '已为你打开登录页。请在页面中完成登录，应用会自动同步新的 Cookie。',
-          'warning'
-        );
-      } else {
-        webviewManager.create();
-      }
-    }
-  } catch (error) {
-    // Update top bar to show error
-    authManager.updateTopBarDisplay(userDisplayName, 'error');
-
-    console.error('Failed to verify cookies:', error);
-
-    if (!hasLoginPromptShown) {
-      hasLoginPromptShown = true;
-      openLoginPageWithNotice(
-        '登录验证出错',
-        '已为你打开登录页。请重新登录后再尝试获取考勤数据。',
-        'error'
-      );
-    } else {
-      webviewManager.create();
-    }
-  }
-}
-
-// ==================== Event Listeners ====================
-
-if (appNoticeCloseBtn) {
-  appNoticeCloseBtn.addEventListener('click', hideAppNotice);
-}
-
-// Settings menu toggle
-if (settingsMenuBtn && settingsDropdown) {
-  settingsMenuBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleDropdown(settingsDropdown, [userDropdown]);
-  });
-
-  settingsDropdown.addEventListener('click', (e) => {
-    e.stopPropagation();
-  });
-}
-
-// Check-in time settings menu item
-if (checkinSettingsMenuItem) {
-  checkinSettingsMenuItem.addEventListener('click', () => {
-    settingsDropdown?.classList.add('hidden');
-    openCheckinSettingsDialog();
-  });
-}
-
-if (checkinSettingsCloseBtn) {
-  checkinSettingsCloseBtn.addEventListener('click', closeCheckinSettingsDialog);
-}
-
-if (checkinSettingsDialog) {
-  checkinSettingsDialog.addEventListener('click', (e) => {
-    if (e.target === checkinSettingsDialog) {
-      closeCheckinSettingsDialog();
-    }
-  });
-}
-
-if (checkinSettingsSaveBtn) {
-  checkinSettingsSaveBtn.addEventListener('click', saveCheckinSettings);
-}
-
-if (checkinSettingsResetBtn) {
-  checkinSettingsResetBtn.addEventListener('click', () => {
-    const defaultSettings = settingsManager.resetCheckinTimeSettings();
-    if (checkinStartTimeInput) checkinStartTimeInput.value = defaultSettings.startTime;
-    if (checkinEndTimeInput) checkinEndTimeInput.value = defaultSettings.endTime;
-    showCheckinSettingsMessage('已恢复默认补签时间。', 'success');
-  });
-}
-
-// Open login page menu item
-if (openLoginMenuItem) {
-  openLoginMenuItem.addEventListener('click', () => {
-    settingsDropdown?.classList.add('hidden');
-    // 强制重建 WebView 并加载登录页
-    webviewManager.destroy();
-    webviewManager.showLoginPage();
-  });
-}
-
-// User menu toggle
-if (userMenuBtn && userDropdown) {
-  userMenuBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-
-    const userInfo = authManager.getUserInfo();
-    if (!userInfo) {
-      showAppNotice('尚未登录', '请先通过登录页完成登录，再查看用户信息。', 'warning');
-      return;
-    }
-
-    // Update dropdown content
-    authManager.updateDropdownDisplay(dropdownCompany, dropdownEmployee, dropdownCsrf);
-
-    // Toggle dropdown visibility
-    toggleDropdown(userDropdown, [settingsDropdown]);
-  });
-
-  userDropdown.addEventListener('click', (e) => {
-    e.stopPropagation();
-  });
-}
-
-// Close all dropdowns when clicking outside
-document.addEventListener('click', () => {
-  closeAllDropdowns([userDropdown, settingsDropdown]);
+const cookies = new CookieManager(confirmAction, notice);
+const webview = new WebViewManager(el<HTMLDivElement>('webview-container'), visible => {
+    loginVisible = visible;
+    el('login-workspace').classList.toggle('hidden', !visible);
+    el('attendance-workspace').classList.toggle('hidden', visible);
+    el('month-summary').classList.toggle('hidden', visible);
+    el('login-back-btn').classList.toggle('hidden', !authenticated);
+    syncControls();
+}, message => notice('登录页面', message, 'warning'));
+const panel = new CheckinPanel(() => { if (authenticated)
+    void task.confirm();
+else
+    task.invalidateSession(); }, () => task.discard(), () => {
+    const month = task.state.yearmo;
+    task.discard();
+    startTask(month);
 });
-
-// View cookies menu item
-if (viewCookiesMenuItem) {
-  viewCookiesMenuItem.addEventListener('click', async () => {
-    // Close settings dropdown
-    settingsDropdown?.classList.add('hidden');
-
-    // Load cookies from file
-    const cookies = await cookieManager.loadAll();
-
-    // Show cookie dialog
-    if (cookieDialog && cookieDialogDisplay) {
-      cookieManager.renderCookieTree(cookies, cookieDialogDisplay);
-      cookieDialog.classList.remove('hidden');
-      console.log('Displayed', cookies?.length || 0, 'cookies from file in dialog');
+const task = new CheckinManager(state => {
+    panel.render(state);
+    syncControls();
+}, async (yearmo) => {
+    monthCache.delete(yearmo);
+    if (requestedMonth === yearmo && authenticated)
+        await loadMonth(yearmo);
+    else if (authenticated) {
+        const csrf = auth.getCsrf() || '';
+        const result = await window.electronAPI.getAttendanceRecords(csrf, yearmo);
+        if (auth.getCsrf() !== csrf)
+            return;
+        if (result.success && result.data && authenticated)
+            monthCache.set(yearmo, result.data);
+        else
+            notice('刷新失败', '任务已结束，对应月份数据尚未更新，请稍后刷新。', 'warning');
     }
-  });
-}
-
-// Clear cookies menu item
-if (clearCookiesMenuItem) {
-  clearCookiesMenuItem.addEventListener('click', async () => {
-    // Close settings dropdown
-    settingsDropdown?.classList.add('hidden');
-
-    const confirmed = await showAppConfirm(
-      '清空 Cookie',
-      '这会退出当前登录状态，并立即打开登录页用于重新登录。',
-      '清空 Cookie'
-    );
-    if (!confirmed) return;
-
-    const result = await cookieManager.clearAll();
-
-    if (result.success) {
-      showAppNotice('Cookie 已清空', '已为你打开登录页，请重新登录。', 'success');
-
-      // Reset auth state
-      authManager.clear();
-
-      // Update UI
-      authManager.updateTopBarDisplay(userDisplayName, 'loggedOut');
-
-      // Clear calendar
-      calendarManager.clear();
-
-      // Show WebView for re-login
-      webviewManager.destroy();
-      webviewManager.showLoginPage();
-    } else {
-      showAppNotice('清空失败', result.error || '未知错误', 'error');
-    }
-  });
-}
-
-// Close cookie dialog button
-if (closeDialogBtn && cookieDialog) {
-  closeDialogBtn.addEventListener('click', () => {
-    cookieDialog.classList.add('hidden');
-  });
-}
-
-// Close cookie dialog when clicking overlay
-if (cookieDialog) {
-  cookieDialog.addEventListener('click', (e) => {
-    if (e.target === cookieDialog) {
-      cookieDialog.classList.add('hidden');
-    }
-  });
-}
-
-// Quick check-in FAB button
-if (quickCheckinFab) {
-  quickCheckinFab.addEventListener('click', async () => {
-    console.log('Quick check-in button clicked');
-
-    const csrf = authManager.getCsrf();
-    const yearmo = authManager.getYearmo();
-    const userInfo = authManager.getUserInfo();
-
-    // Check if logged in
-    if (!csrf || !userInfo || !yearmo) {
-      showAppNotice('请先登录', '登录完成后再使用一键打卡。', 'warning');
-      return;
-    }
-
-    // Create checkin manager and start
-    const checkinManager = new CheckinManager(
-      checkinDialog,
-      checkinDialogTitle,
-      checkinDialogContent,
-      csrf,
-      yearmo,
-      settingsManager.loadCheckinTimeSettings(),
-      async () => {
-        // Refresh calendar callback
-        await loadCurrentMonthAttendance();
-      }
-    );
-
-    await checkinManager.start();
-  });
-}
-
-// Close check-in dialog button
-if (checkinDialogCloseBtn) {
-  checkinDialogCloseBtn.addEventListener('click', () => {
-    // Only allow closing if not processing
-    // The CheckinManager doesn't expose isRunning publicly, so we rely on UI state
-    checkinDialog?.classList.add('hidden');
-  });
-}
-
-// Close check-in dialog when clicking overlay
-if (checkinDialog) {
-  checkinDialog.addEventListener('click', (e) => {
-    if (e.target === checkinDialog) {
-      // Only allow closing if not processing
-      checkinDialog.classList.add('hidden');
-    }
-  });
-}
-
-// ==================== Initialize App ====================
-
-// Call verification on startup (with cookie clearing enabled)
-verifyCookiesAndShowInfo(true);
-
-// Listen for cookie updates and re-verify (without cookie clearing)
-window.electronAPI?.onCookiesUpdated?.(() => {
-  console.log('Cookies updated, re-verifying...');
-  verifyCookiesAndShowInfo(false);
 });
+function syncControls(): void {
+    for (const id of ['prev-month-btn', 'next-month-btn', 'today-btn', 'refresh-btn', 'detail-toggle'])
+        el<HTMLButtonElement>(id).disabled = !authenticated || loginVisible;
+    el<HTMLButtonElement>('analyze-btn').disabled = (!authenticated || loginVisible || !activeData || requestedMonth !== activeData.attendanceArchive.yearmo) && !task.hasTask();
+    el<HTMLButtonElement>('analyze-btn').textContent = task.hasTask() ? '查看补签任务' : '分析补签';
+    for (const id of ['clear-cookies-menu-item', 'account-login-btn', 'open-login-menu-item'])
+        el<HTMLButtonElement>(id).disabled = task.isRunning() || verifying || loginPreset.isBusy();
+}
+function renderMonth(data: IAttendanceRecordList): void {
+    ++detailRequest;
+    activeData = data;
+    auth.setYearmo(data.attendanceArchive.yearmo);
+    const month = data.attendanceArchive.yearmo;
+    el('month-title').textContent = `${month.slice(0, 4)}年${Number(month.slice(4))}月`;
+    const summary = el('month-summary');
+    summary.replaceChildren();
+    const add = (text: string, className = ''): void => { const span = document.createElement('span'); span.textContent = text; span.className = className; summary.append(span); };
+    add(`${data.attendanceArchive.begin} – ${data.attendanceArchive.end}`);
+    add(`异常 ${data.records.filter(record => record.monthStatus === 0 && record.situation === -1).length} 天`, 'abnormal-count');
+    const stats = data.attendanceStatistics;
+    if (stats) {
+        add(`迟到 ${stats.lateNum ?? 0}`);
+        add(`早退 ${stats.leaveEarlyNum ?? 0}`);
+        add(`缺勤 ${stats.absentNum ?? 0}`);
+        add(`请假 / 外出 ${stats.leaveOrOut ?? 0}`);
+    }
+    selectedRecord = undefined;
+    calendar.render(data, record => void selectDate(record));
+    if (!selectedRecord)
+        el('date-detail').innerHTML = '<div class="empty-state">本月暂无考勤记录</div>';
+    syncControls();
+}
+function calendarMessage(message: string, retry = false): void {
+    const box = el('calendar-message');
+    box.classList.toggle('hidden', !message);
+    box.replaceChildren(document.createTextNode(message));
+    if (retry) {
+        const button = document.createElement('button');
+        button.textContent = '重试';
+        button.addEventListener('click', () => void loadMonth(requestedMonth));
+        box.append(button);
+    }
+}
+async function loadMonth(yearmo = getCurrentYearmo()): Promise<void> {
+    const csrf = auth.getCsrf();
+    if (!authenticated || !csrf)
+        return;
+    const request = ++monthRequest;
+    ++detailRequest;
+    requestedMonth = yearmo;
+    if (yearmo && monthCache.has(yearmo) && activeData?.attendanceArchive.yearmo !== yearmo)
+        renderMonth(monthCache.get(yearmo) as IAttendanceRecordList);
+    calendarMessage(activeData ? '正在更新考勤…' : '正在加载考勤…');
+    el('load-status').textContent = '加载中';
+    syncControls();
+    try {
+        const result = await window.electronAPI.getAttendanceRecords(csrf, yearmo);
+        if (request !== monthRequest || !authenticated)
+            return;
+        if (!result.success || !result.data)
+            throw new Error(result.error || '未能读取考勤数据');
+        requestedMonth = result.data.attendanceArchive.yearmo;
+        monthCache.set(requestedMonth, result.data);
+        renderMonth(result.data);
+        calendarMessage('');
+        lastRefresh = new Date();
+        el('refresh-status').textContent = `更新于 ${lastRefresh.toLocaleTimeString('zh-CN', { hour12: false })}`;
+        el('load-status').textContent = '';
+    }
+    catch (error) {
+        if (request !== monthRequest)
+            return;
+        const target = yearmo ? `${yearmo.slice(0, 4)}年${Number(yearmo.slice(4))}月` : '考勤';
+        calendarMessage(`${target}加载失败${activeData ? '，仍显示上次数据' : ''}：${error instanceof Error ? error.message : '请重试'}`, true);
+        el('load-status').textContent = '数据未更新';
+        if (selectedRecord)
+            void selectDate(selectedRecord);
+    }
+    syncControls();
+}
+async function selectDate(record: AttendanceRecordSummary): Promise<void> {
+    selectedRecord = record;
+    const request = ++detailRequest;
+    const data = activeData;
+    if (!data)
+        return;
+    const csrf = auth.getCsrf() || '';
+    let approvals: DateApprovalState = { status: 'loading' };
+    const monthShowsTimes = canShowTimes(data);
+    let showTimes = monthShowsTimes;
+    const isCurrent = (): boolean => request === detailRequest && authenticated;
+    const displayApprovals = (): void => {
+        const focused = document.activeElement?.id === 'approvals-retry';
+        el('date-approvals').innerHTML = renderDateApprovals(approvals, showTimes);
+        document.getElementById('approvals-retry')?.addEventListener('click', () => void loadApprovals());
+        if (focused) document.getElementById('approvals-retry')?.focus();
+    };
+    const display = (signs = record.detailInfo?.signTimeList || []): void => {
+        const focused = document.activeElement instanceof HTMLElement && el('date-detail').contains(document.activeElement) ? document.activeElement.id : '';
+        el('date-detail').innerHTML = renderDateDetail(record, signs, showTimes, data.records.some(item => item.monthStatus === 0 && item.situation === -1));
+        displayApprovals();
+        on('prev-anomaly', () => calendar.selectAnomaly(-1));
+        on('next-anomaly', () => calendar.selectAnomaly(1));
+        if (focused)
+            document.getElementById(focused)?.focus();
+    };
+    async function loadApprovals(): Promise<void> {
+        if (!isCurrent()) return;
+        approvals = { status: 'loading' };
+        displayApprovals();
+        try {
+            const result = await window.electronAPI.getApproveBdkFlow(csrf, String(record.time));
+            if (!isCurrent()) return;
+            if (!result.success || !isApprovalList(result.data)) throw new Error('审批记录读取失败');
+            approvals = { status: 'loaded', items: result.data };
+        } catch {
+            if (!isCurrent()) return;
+            approvals = { status: 'error' };
+        }
+        displayApprovals();
+    }
+    async function loadDetails(): Promise<void> {
+        el('detail-request-state').textContent = '正在更新详情…';
+        try {
+            const date = new Date(record.time * 1000);
+            const key = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(record.date).padStart(2, '0')}`;
+            const result = await window.electronAPI.getAttendanceRecordByDate(csrf, key);
+            if (!isCurrent()) return;
+            if (!result.success || !result.data || !Array.isArray(result.data.signTimeList)) throw new Error('日期详情读取失败');
+            showTimes = monthShowsTimes && Boolean(result.data.isShowClockTime);
+            display(result.data.signTimeList);
+        } catch {
+            if (!isCurrent()) return;
+            el('detail-request-state').textContent = '详情未更新，当前显示月度摘要。';
+            const retry = document.createElement('button');
+            retry.textContent = '重试';
+            retry.addEventListener('click', () => void selectDate(record));
+            el('detail-request-state').append(retry);
+        }
+    }
+    display();
+    await Promise.all([loadDetails(), loadApprovals()]);
+}
+
+function startTask(yearmo = activeData?.attendanceArchive.yearmo): void {
+    if (task.hasTask()) {
+        panel.show();
+        return;
+    }
+    if (!authenticated || !yearmo || !auth.getCsrf())
+        return;
+    try {
+        void task.start(auth.getCsrf() || '', yearmo, settings.loadCheckinTimeSettings());
+        panel.show();
+        resizeTask(taskHeight);
+    }
+    catch {
+        notice('设置错误', '请检查补签时间设置。', 'error');
+    }
+}
+function openLogin(): void {
+    if (loginPreset.isBusy() || verifying)
+        return;
+    if (task.isRunning()) {
+        notice('任务进行中', '请等待当前任务结束后再切换登录。', 'warning');
+        return;
+    }
+    if (task.hasTask())
+        task.discard();
+    el<HTMLDialogElement>('preferences-dialog').close();
+    el('user-popover').hidePopover();
+    webview.destroy();
+    webview.showLoginPage();
+}
+function resetSession(): void {
+    authenticated = false;
+    ++monthRequest;
+    ++detailRequest;
+    auth.clear();
+    monthCache.clear();
+    activeData = null;
+    requestedMonth = undefined;
+    calendar.clear();
+    el('date-detail').innerHTML = '<div class="empty-state">登录后查看考勤</div>';
+    el('refresh-status').textContent = '';
+    el('load-status').textContent = '';
+    task.invalidateSession();
+}
+async function verifySession(clearOnFailure = false): Promise<void> {
+    if (verifying) {
+        verifyAgain = true;
+        return;
+    }
+    verifying = true;
+    syncControls();
+    el('session-status').textContent = '正在验证登录状态';
+    try {
+        const previousUser = auth.getUserInfo();
+        const result = await auth.verifyCookies(clearOnFailure);
+        if (result.success && result.data) {
+            if (previousUser && (previousUser.employeeName !== result.data.employeeName || previousUser.companyName !== result.data.companyName)) {
+                task.invalidateSession();
+                monthCache.clear();
+                activeData = null;
+                calendar.clear();
+            }
+            authenticated = true;
+            auth.updateTopBarDisplay(el('user-display-name'), 'loggedIn');
+            auth.updateDropdownDisplay(el('dropdown-company'), el('dropdown-employee'), el('dropdown-csrf'));
+            el('session-status').textContent = '已登录';
+            el('app-notice').classList.add('hidden');
+            webview.destroy();
+            if (!task.isRunning())
+                await loadMonth(requestedMonth);
+        }
+        else {
+            resetSession();
+            auth.updateTopBarDisplay(el('user-display-name'), 'loggedOut');
+            el('session-status').textContent = '未登录';
+            el('dropdown-company').textContent = '请先登录';
+            el('dropdown-employee').textContent = '未登录';
+            el('dropdown-csrf').textContent = '未登录';
+            webview.showLoginPage();
+            notice('请登录', '完成登录后将自动读取考勤记录。', 'warning');
+        }
+    }
+    finally {
+        verifying = false;
+        syncControls();
+        if (verifyAgain) {
+            verifyAgain = false;
+            void verifySession();
+        }
+    }
+}
+function populateTimes(): void {
+    try {
+        const value = settings.loadCheckinTimeSettings();
+        el<HTMLInputElement>('checkin-start-time-input').value = value.startTime;
+        el<HTMLInputElement>('checkin-end-time-input').value = value.endTime;
+    }
+    catch {
+        el('checkin-settings-message').textContent = '补签设置无效，请恢复默认或重新保存。';
+    }
+}
+function switchSettings(tab: string): void {
+    if (loginPreset.isBusy())
+        return;
+    if (settingsTab === 'login')
+        loginPreset.cleanup();
+    settingsTab = tab;
+    document.querySelectorAll<HTMLElement>('[data-settings-page]').forEach(page => { page.hidden = page.dataset.settingsPage !== tab; });
+    document.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach(button => { if (button.dataset.settingsTab === tab)
+        button.setAttribute('aria-current', 'page');
+    else
+        button.removeAttribute('aria-current'); });
+    if (tab === 'login')
+        loginPreset.load();
+}
+const preferencesDialog = el<HTMLDialogElement>('preferences-dialog');
+function closePreferences(): void {
+    if (loginPreset.isBusy()) {
+        el('preferences-message').textContent = '正在保存或读取登录设置，请稍候。';
+        return;
+    }
+    preferencesDialog.close();
+}
+preferencesDialog.addEventListener('cancel', event => { if (loginPreset.isBusy())
+    event.preventDefault(); });
+preferencesDialog.addEventListener('close', () => { loginPreset.cleanup(); });
+on('settings-menu-btn', () => {
+    el('preferences-message').textContent = '';
+    populateTimes();
+    openDialog(preferencesDialog, el('settings-menu-btn'));
+    if (settingsTab === 'login')
+        loginPreset.load();
+});
+on('preferences-close', closePreferences);
+document.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach(button => button.addEventListener('click', () => switchSettings(button.dataset.settingsTab || 'general')));
+el<HTMLSelectElement>('theme-select').value = preferences.value.theme;
+el('theme-select').addEventListener('change', () => preferences.update({ theme: el<HTMLSelectElement>('theme-select').value as Theme }));
+on('checkin-settings-save-btn', () => {
+    const message = el('checkin-settings-message');
+    try {
+        const startTime = el<HTMLInputElement>('checkin-start-time-input').value;
+        const endTime = el<HTMLInputElement>('checkin-end-time-input').value;
+        if (!startTime || !endTime || startTime >= endTime)
+            throw new Error('请填写有效时间，上班时间必须早于下班时间。');
+        settings.saveCheckinTimeSettings({ startTime, endTime });
+        message.className = 'settings-message success';
+        message.textContent = '已保存，将用于下一次分析。';
+    }
+    catch (error) {
+        message.className = 'settings-message error';
+        message.textContent = error instanceof Error ? error.message : '保存失败';
+    }
+});
+on('checkin-settings-reset-btn', () => {
+    try {
+        settings.resetCheckinTimeSettings();
+        populateTimes();
+        el('checkin-settings-message').textContent = '已恢复默认时间。';
+    }
+    catch {
+        el('checkin-settings-message').textContent = '恢复失败，请重试。';
+    }
+});
+on('view-cookies-menu-item', () => {
+    const dialog = el<HTMLDialogElement>('cookie-dialog');
+    el('cookie-message').textContent = '';
+    el('cookie-dialog-display').textContent = '正在读取…';
+    openDialog(dialog);
+    void cookies.loadAll().then(value => cookies.renderCookieTree(value, el('cookie-dialog-display'))).catch(() => { el('cookie-dialog-display').textContent = 'Cookie 读取失败，请关闭后重试。'; });
+});
+on('close-dialog-btn', () => el<HTMLDialogElement>('cookie-dialog').close());
+on('clear-cookies-menu-item', () => {
+    void (async () => {
+        if (task.isRunning() || verifying || loginPreset.isBusy() || !await confirmAction('清空 Cookie', '这会退出当前登录状态，并打开登录页。', '清空并退出'))
+            return;
+        try {
+            const result = await cookies.clearAll();
+            if (!result.success)
+                throw new Error(result.error);
+            resetSession();
+            auth.updateTopBarDisplay(el('user-display-name'), 'loggedOut');
+            el('session-status').textContent = '未登录';
+            el('dropdown-csrf').textContent = '未登录';
+            el('dropdown-employee').textContent = '未登录';
+            el('dropdown-company').textContent = '请先登录';
+            openLogin();
+            notice('Cookie 已清空', '请重新登录。', 'success');
+        }
+        catch {
+            notice('清空失败', '请稍后重试。', 'error');
+        }
+    })();
+});
+on('account-login-btn', openLogin);
+on('open-login-menu-item', openLogin);
+on('login-reload-btn', () => { webview.destroy(); webview.showLoginPage(); });
+on('login-back-btn', () => { webview.destroy(); el('app-notice').classList.add('hidden'); });
+on('app-notice-close-btn', () => el('app-notice').classList.add('hidden'));
+function navigateMonth(offset: number): void {
+    const month = requestedMonth || activeData?.attendanceArchive.yearmo;
+    if (month)
+        void loadMonth(getAdjacentMonth(month, offset));
+}
+on('prev-month-btn', () => navigateMonth(-1));
+on('next-month-btn', () => navigateMonth(1));
+on('today-btn', () => void loadMonth());
+on('refresh-btn', () => void loadMonth(requestedMonth));
+on('analyze-btn', () => startTask());
+on('task-status', () => panel.show());
+on('task-collapse', () => { panel.hide(); el('task-status').focus(); });
+on('detail-toggle', () => preferences.update({ detailVisible: !preferences.value.detailVisible }));
+setupResizer(el('detail-resizer'), 'x', () => el('date-detail').getBoundingClientRect().width, width => preferences.update({ detailWidth: Math.max(260, Math.min(380, window.innerWidth - 640, width)) }));
+function resizeTask(height: number): void {
+    const max = Math.max(180, Math.floor(el('workspace').clientHeight * .45));
+    taskHeight = Math.max(180, Math.min(max, height));
+    document.documentElement.style.setProperty('--task-height', `${taskHeight}px`);
+    el('task-resizer').setAttribute('aria-valuenow', String(taskHeight));
+    el('task-resizer').setAttribute('aria-valuemax', String(max));
+}
+setupResizer(el('task-resizer'), 'y', () => taskHeight, resizeTask);
+window.addEventListener('resize', () => { preferences.apply(); resizeTask(taskHeight); });
+syncControls();
+void verifySession(true);
+window.electronAPI.onCookiesUpdated(() => { void verifySession(); });

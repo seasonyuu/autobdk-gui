@@ -62,11 +62,11 @@ export class CookieManager {
 
         return `
         <li>
-          <div class="cookie-domain" data-domain="${escapeHtml(domain)}">
+          <button class="cookie-domain" aria-expanded="true" data-domain="${escapeHtml(domain)}">
             <span class="cookie-domain-toggle">${iconSvg('chevron-down', 'ui-icon cookie-toggle-icon')}</span>
             <span class="cookie-domain-name">${escapeHtml(domain)}</span>
             <span class="cookie-domain-count">(${domainCookies.length})</span>
-          </div>
+          </button>
           <ul class="cookie-items">
             ${cookieItems}
           </ul>
@@ -85,9 +85,11 @@ export class CookieManager {
 
         if (items.classList.contains('collapsed')) {
           items.classList.remove('collapsed');
+          domainEl.setAttribute('aria-expanded', 'true');
           if (toggle) toggle.innerHTML = iconSvg('chevron-down', 'ui-icon cookie-toggle-icon');
         } else {
           items.classList.add('collapsed');
+          domainEl.setAttribute('aria-expanded', 'false');
           if (toggle) toggle.innerHTML = iconSvg('chevron-right', 'ui-icon cookie-toggle-icon');
         }
       });

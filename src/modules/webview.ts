@@ -28,8 +28,7 @@ export class WebViewManager {
 
   constructor(
     private container: HTMLDivElement,
-    private leftContent?: HTMLElement,
-    private fab?: HTMLElement,
+    private onVisibilityChange?: (visible: boolean) => void,
     private onAutofillNotice?: (message: string) => void
   ) {}
 
@@ -79,13 +78,7 @@ export class WebViewManager {
     try {
       console.log('Creating WebView...');
 
-      // Hide left content and FAB when showing WebView
-      if (this.leftContent) {
-        this.leftContent.classList.add('hidden');
-      }
-      if (this.fab) {
-        this.fab.classList.add('hidden');
-      }
+      this.onVisibilityChange?.(true);
 
       // 确保容器可见
       this.container.style.display = 'flex';
@@ -104,6 +97,8 @@ export class WebViewManager {
     } catch (err) {
       console.error('Failed to create WebView:', err);
       this.webview = null;
+      this.onVisibilityChange?.(false);
+      this.onAutofillNotice?.('登录页面未能创建，请重新加载。');
       return;
     }
 
@@ -127,6 +122,11 @@ export class WebViewManager {
         window.electronAPI?.startCookieMonitoring?.(webContentsId);
         console.log('Cookie monitoring started');
       }
+    });
+
+    this.webview.addEventListener('did-fail-load', (event) => {
+      const failure = event as Event & { errorCode?: number; isMainFrame?: boolean };
+      if (failure.errorCode !== -3 && failure.isMainFrame !== false) this.onAutofillNotice?.('登录页面加载失败，请检查网络并重新加载。');
     });
 
     this.webview.addEventListener('will-navigate', (event) => {
@@ -185,13 +185,8 @@ export class WebViewManager {
     this.webview = null;
     this.isEnvReady = false;
 
-    // Show left content and FAB when hiding WebView
-    if (this.leftContent) {
-      this.leftContent.classList.remove('hidden');
-    }
-    if (this.fab) {
-      this.fab.classList.remove('hidden');
-    }
+    this.container.style.display = 'none';
+    this.onVisibilityChange?.(false);
   }
 
   /**

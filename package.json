@@ -16,7 +16,9 @@
     "test:s02": "node --test tests/s02-boundary-contract.test.mjs",
     "test:s03": "node --test tests/s03-electron-security-contract.test.mjs",
     "test:s04": "node --test tests/s04-failure-visibility-contract.test.mjs",
-    "test:login": "node --test tests/login-preset.test.mjs"
+    "test:login": "node --test tests/login-preset.test.mjs",
+    "test:ui": "npm run build && electron tests/desktop-ui-smoke.cjs",
+    "test:desktop": "node --test tests/desktop-state.test.mjs"
   },
   "keywords": [],
   "author": {

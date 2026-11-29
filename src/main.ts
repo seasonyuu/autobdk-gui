@@ -20,8 +20,11 @@ const createWindow = async () => {
 
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 800,
-    height: 600,
+    width: 1100,
+    height: 760,
+    minWidth: 960,
+    minHeight: 640,
+    title: 'AutoBDK · 考勤',
     autoHideMenuBar: true,
     icon: path.join(__dirname, '../assets/icons/512x512.png'),
     webPreferences: {

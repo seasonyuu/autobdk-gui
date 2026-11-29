@@ -1,138 +1,50 @@
 <!doctype html>
-<html>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>考勤管理</title>
-  </head>
-  <body>
-    <div class="top-bar">
-      <div class="app-title">
-        <span class="app-mark" aria-hidden="true"></span>
-        <span class="app-title-text">考勤管理</span>
-        <span class="app-title-subtitle">Attendance Desk</span>
-      </div>
-      <div class="top-bar-menu">
-        <div class="settings-menu-container">
-          <button id="settings-menu-btn" class="top-bar-btn">
-            <span>设置</span>
-            <svg class="ui-icon menu-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-          <div id="settings-dropdown" class="settings-dropdown hidden">
-            <div class="dropdown-header">设置选项</div>
-            <button id="checkin-settings-menu-item" class="dropdown-menu-item">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-              <span>补签时间设置</span>
-            </button>
-            <button id="login-preset-menu-item" class="dropdown-menu-item">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 16a3 3 0 0 1 6 0"/><path d="M15 9h3M15 13h3"/></svg>
-              <span>登录预设</span>
-            </button>
-            <button id="view-cookies-menu-item" class="dropdown-menu-item">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4h6l1 2h3v14H5V6h3l1-2Z"/><path d="M9 11h6"/><path d="M9 15h4"/></svg>
-              <span>查看 Cookie</span>
-            </button>
-            <button id="open-login-menu-item" class="dropdown-menu-item">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.6-1.7"/></svg>
-              <span>打开登录页</span>
-            </button>
-            <button id="clear-cookies-menu-item" class="dropdown-menu-item danger">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>
-              <span>清空 Cookie</span>
-            </button>
-          </div>
-        </div>
-        <div class="user-menu-container">
-          <button id="user-menu-btn" class="top-bar-btn">
-            <span id="user-display-name">未登录</span>
-            <svg class="ui-icon menu-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-          <div id="user-dropdown" class="user-dropdown hidden">
-            <div class="dropdown-header">用户信息</div>
-            <div class="dropdown-item">
-              <span class="item-label">公司：</span>
-              <span id="dropdown-company" class="item-value">-</span>
-            </div>
-            <div class="dropdown-item">
-              <span class="item-label">员工：</span>
-              <span id="dropdown-employee" class="item-value">-</span>
-            </div>
-            <div class="dropdown-divider"></div>
-            <div class="dropdown-item">
-              <span class="item-label">CSRF Token：</span>
-              <div id="dropdown-csrf" class="item-value csrf-value">-</div>
-            </div>
-          </div>
-        </div>
-      </div>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>AutoBDK · 考勤</title></head>
+<body>
+  <header class="toolbar">
+    <h1 id="month-title">考勤</h1>
+    <div class="button-group" aria-label="月份导航">
+      <button id="prev-month-btn" class="icon-button" aria-label="上个月" title="上个月">‹</button>
+      <button id="today-btn">本月</button>
+      <button id="next-month-btn" class="icon-button" aria-label="下个月" title="下个月">›</button>
     </div>
-    <div id="app-notice" class="app-notice hidden" role="status" aria-live="polite">
-      <div class="app-notice-mark" aria-hidden="true"></div>
-      <div class="app-notice-copy">
-        <div id="app-notice-title" class="app-notice-title">提示</div>
-        <div id="app-notice-message" class="app-notice-message"></div>
-      </div>
-      <button id="app-notice-close-btn" class="app-notice-close-btn" aria-label="关闭提示">
-        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
-      </button>
-    </div>
-    <div class="container">
-      <div class="left-content">
-        <div id="calendar-container" class="calendar-container"></div>
-      </div>
-      <div id="webview-container"></div>
-    </div>
-
-    <!-- App Confirm Dialog Modal -->
-    <div id="app-confirm-dialog" class="dialog-overlay hidden">
-      <div class="dialog-container app-confirm-container" role="dialog" aria-modal="true" aria-labelledby="app-confirm-title" aria-describedby="app-confirm-message">
-        <div class="dialog-header">
-          <h3 id="app-confirm-title">确认操作</h3>
-          <button id="app-confirm-close-btn" class="dialog-close-btn" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
-        </div>
-        <div class="dialog-body app-confirm-body">
-          <p id="app-confirm-message" class="app-confirm-message"></p>
-        </div>
-        <div class="settings-dialog-actions">
-          <button id="app-confirm-cancel-btn" class="checkin-btn checkin-btn-cancel">取消</button>
-          <button id="app-confirm-ok-btn" class="checkin-btn checkin-btn-primary">确认</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Check-in Settings Dialog Modal -->
-    <div id="checkin-settings-dialog" class="dialog-overlay hidden">
-      <div class="dialog-container settings-dialog-container">
-        <div class="dialog-header">
-          <h3>补签时间设置</h3>
-          <button id="checkin-settings-close-btn" class="dialog-close-btn" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
-        </div>
-        <div class="dialog-body settings-dialog-body">
-          <p class="settings-dialog-help">设置一键打卡自动生成补签申请时使用的上班和下班时间。</p>
-          <div class="settings-form-grid">
-            <label class="settings-field" for="checkin-start-time-input">
-              <span class="settings-field-label">上班补签时间</span>
-              <input id="checkin-start-time-input" class="settings-time-input" type="time" step="60" />
-            </label>
-            <label class="settings-field" for="checkin-end-time-input">
-              <span class="settings-field-label">下班补签时间</span>
-              <input id="checkin-end-time-input" class="settings-time-input" type="time" step="60" />
-            </label>
-          </div>
-          <div id="checkin-settings-message" class="settings-message" aria-live="polite"></div>
-        </div>
-        <div class="settings-dialog-actions">
-          <button id="checkin-settings-reset-btn" class="checkin-btn checkin-btn-cancel">恢复默认</button>
-          <button id="checkin-settings-save-btn" class="checkin-btn checkin-btn-primary">保存设置</button>
-        </div>
-      </div>
-    </div>
-
-    <dialog id="login-preset-dialog" class="login-preset-dialog" aria-labelledby="login-preset-title">
-      <form id="login-preset-form" class="dialog-container settings-dialog-container" aria-labelledby="login-preset-title">
-        <div class="dialog-header">
+    <span class="toolbar-spacer"></span>
+    <button id="refresh-btn" title="刷新考勤">刷新</button>
+    <button id="analyze-btn" class="primary">分析补签</button>
+    <span class="toolbar-divider"></span>
+    <button id="detail-toggle" aria-pressed="true" title="显示或隐藏日期详情">详情</button>
+    <button id="user-menu-btn" popovertarget="user-popover"><span id="user-display-name">验证中…</span></button>
+    <button id="settings-menu-btn" title="偏好设置">设置</button>
+  </header>
+  <div id="app-notice" class="notice hidden" role="status" aria-live="polite"><strong id="app-notice-title"></strong><span id="app-notice-message"></span><button id="app-notice-close-btn" class="icon-button" aria-label="关闭提示">×</button></div>
+  <div id="month-summary" class="month-summary"><span>正在读取考勤…</span></div>
+  <main id="workspace">
+    <section id="attendance-workspace" class="attendance-workspace">
+      <section class="calendar-pane" aria-label="月度考勤"><div id="calendar-message" class="inline-message hidden" role="status"></div><div id="calendar-container" class="calendar-container"></div></section>
+      <div id="detail-resizer" class="resizer vertical" role="separator" aria-orientation="vertical" aria-label="调整详情宽度" tabindex="0" aria-valuemin="260" aria-valuemax="380" aria-valuenow="300"></div>
+      <aside id="date-detail" class="date-detail" aria-label="日期详情"><div class="empty-state">选择日期查看考勤详情</div></aside>
+    </section>
+    <section id="login-workspace" class="login-workspace hidden" aria-label="登录"><div class="login-heading"><strong>登录考勤账户</strong><span>完成登录后自动返回考勤</span><button id="login-reload-btn">重新加载</button><button id="login-back-btn" class="hidden">返回考勤</button></div><div id="webview-container"></div></section>
+    <section id="task-panel" class="task-panel hidden" aria-labelledby="task-title">
+      <div id="task-resizer" class="resizer horizontal" role="separator" aria-orientation="horizontal" aria-label="调整任务高度" tabindex="0" aria-valuemin="180" aria-valuemax="300" aria-valuenow="240"></div>
+      <header class="task-header"><strong id="task-title">补签任务</strong><span id="task-context"></span><span class="toolbar-spacer"></span><button id="task-collapse" aria-label="收起任务面板">收起</button></header>
+      <div id="task-content" class="task-content"></div>
+    </section>
+  </main>
+  <footer class="statusbar"><span id="session-status">正在验证登录状态</span><span id="load-status"></span><span class="toolbar-spacer"></span><button id="task-status" class="hidden" aria-controls="task-panel" aria-expanded="false"></button><span id="refresh-status"></span></footer>
+  <div id="user-popover" popover class="account-popover"><strong id="dropdown-employee">未登录</strong><span id="dropdown-company">请先登录</span><button id="account-login-btn">打开登录页</button></div>
+  <dialog id="preferences-dialog" aria-labelledby="preferences-title">
+    <header class="dialog-header"><h2 id="preferences-title">偏好设置</h2><button id="preferences-close" class="icon-button" aria-label="关闭设置">×</button></header>
+    <div class="preferences-layout"><nav class="preferences-nav" aria-label="设置类别">
+      <button data-settings-tab="general" aria-current="page">通用</button><button data-settings-tab="checkin">补签</button><button data-settings-tab="login">登录</button><button data-settings-tab="advanced">高级</button>
+    </nav><div class="preferences-content">
+      <section data-settings-page="general"><h3>外观</h3><label class="setting-row" for="theme-select"><span>主题</span><select id="theme-select"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><p class="muted">外观设置即时生效，保存在本机。</p></section>
+      <section data-settings-page="checkin" hidden><h3>补签时间</h3><p class="muted">用于下一次分析生成的补签申请，已生成的任务保持原设置。</p><div class="settings-form-grid"><label class="settings-field">上班补签时间<input id="checkin-start-time-input" type="time" required/></label><label class="settings-field">下班补签时间<input id="checkin-end-time-input" type="time" required/></label></div><div id="checkin-settings-message" class="settings-message" role="status"></div><div class="settings-dialog-actions"><button id="checkin-settings-reset-btn">恢复默认</button><button id="checkin-settings-save-btn" class="primary">保存设置</button></div></section>
+      <section data-settings-page="login" hidden>
+      <form id="login-preset-form" class="settings-form" aria-labelledby="login-preset-title">
+        <div class="settings-heading">
           <h3 id="login-preset-title">登录预设</h3>
-          <button id="login-preset-close" type="button" class="dialog-close-btn" aria-label="关闭">×</button>
         </div>
         <div class="dialog-body settings-dialog-body">
           <p class="settings-dialog-help">下次打开登录页时，自动选择登录方式并填入账号。保存密码后会切换到密码登录。</p>
@@ -151,62 +63,37 @@
               <input id="login-preset-password" class="login-preset-input" type="password" autocomplete="new-password" maxlength="4096" aria-describedby="login-preset-password-status" />
               <span id="login-preset-password-status" class="login-preset-hint"></span>
             </label>
-            <button id="login-preset-clear-password" type="button" class="checkin-btn btn-danger">清除已保存密码</button>
+            <button id="login-preset-clear-password" type="button" class="danger">清除已保存密码</button>
           </fieldset>
           <div id="login-preset-message" class="settings-message" role="status" aria-live="polite"></div>
         </div>
         <div class="settings-dialog-actions">
-          <button id="login-preset-clear" type="button" class="checkin-btn checkin-btn-cancel">清除预设</button>
-          <button id="login-preset-save" type="submit" class="checkin-btn checkin-btn-primary">保存设置</button>
+          <button id="login-preset-clear" type="button" >清除预设</button>
+          <button id="login-preset-save" type="submit" class="primary">保存设置</button>
         </div>
       </form>
-    </dialog>
-
+</section>
+      <section data-settings-page="advanced" hidden><h3>会话与诊断</h3><p class="muted">管理本机保存的登录状态。</p><div class="setting-row"><span>登录会话</span><button id="open-login-menu-item">打开登录页</button></div><div class="setting-row"><span>Cookie</span><button id="view-cookies-menu-item">查看 Cookie</button></div><details><summary>CSRF Token</summary><code id="dropdown-csrf">未登录</code></details><div class="settings-dialog-actions"><button id="clear-cookies-menu-item" class="danger">清空 Cookie 并重新登录</button></div></section>
+    </div></div><div id="preferences-message" class="settings-message" role="status"></div>
+  </dialog>
+  <dialog id="app-confirm-dialog" aria-labelledby="app-confirm-title"><form method="dialog"><header class="dialog-header"><h2 id="app-confirm-title">确认操作</h2><button class="icon-button" value="cancel" aria-label="关闭">×</button></header><div class="dialog-body"><p id="app-confirm-message"></p></div><footer class="settings-dialog-actions"><button value="cancel" autofocus>取消</button><button id="app-confirm-ok-btn" value="confirm" class="danger">确认</button></footer></form></dialog>
+  <dialog id="cookie-dialog" aria-labelledby="cookie-title"><header class="dialog-header"><h2 id="cookie-title">Cookie 管理</h2><button id="close-dialog-btn" class="icon-button" aria-label="关闭 Cookie 管理">×</button></header><p id="cookie-message" class="settings-message" role="status"></p><div id="cookie-dialog-display" class="dialog-body"></div></dialog>
     <dialog id="login-password-confirm-dialog" class="login-preset-dialog" aria-labelledby="login-password-confirm-title" aria-describedby="login-password-confirm-message">
       <form method="dialog" class="dialog-container app-confirm-container">
         <div class="dialog-header">
           <h3 id="login-password-confirm-title">清除已保存密码？</h3>
-          <button class="dialog-close-btn" value="cancel" aria-label="关闭确认">×</button>
+          <button class="icon-button" value="cancel" aria-label="关闭确认">×</button>
         </div>
         <div class="dialog-body app-confirm-body">
           <p id="login-password-confirm-message" class="app-confirm-message">确认后，点击「保存设置」将清除本机保存的登录密码。之后登录需要手动输入密码，或重新设置预设密码。</p>
         </div>
         <div class="settings-dialog-actions">
-          <button class="checkin-btn checkin-btn-cancel" value="cancel" autofocus>取消</button>
-          <button class="checkin-btn btn-danger" value="confirm">确认清除</button>
+          <button  value="cancel" autofocus>取消</button>
+          <button class="danger" value="confirm">确认清除</button>
         </div>
       </form>
     </dialog>
 
-    <!-- Cookie Dialog Modal -->
-    <div id="cookie-dialog" class="dialog-overlay hidden">
-      <div class="dialog-container">
-        <div class="dialog-header">
-          <h3>Cookie 管理</h3>
-          <button id="close-dialog-btn" class="dialog-close-btn" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
-        </div>
-        <div class="dialog-body">
-          <div id="cookie-dialog-display" class="cookie-dialog-display"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Floating Action Button -->
-    <button id="quick-checkin-fab" class="fab">一键打卡</button>
-
-    <!-- Quick Check-in Dialog -->
-    <div id="checkin-dialog" class="dialog-overlay hidden">
-      <div class="dialog-container checkin-dialog-container">
-        <div class="dialog-header">
-          <h3 id="checkin-dialog-title">一键打卡</h3>
-          <button id="checkin-dialog-close-btn" class="dialog-close-btn" aria-label="关闭"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg></button>
-        </div>
-        <div class="dialog-body">
-          <div id="checkin-dialog-content" class="checkin-dialog-content"></div>
-        </div>
-      </div>
-    </div>
-
-    <script type="module" src="/src/renderer.ts"></script>
-  </body>
+<script type="module" src="/src/renderer.ts"></script>
+</body>
 </html>

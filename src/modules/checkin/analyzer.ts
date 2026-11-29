@@ -1,4 +1,4 @@
-import type { ApprovalItem, AttendanceRecordSummary, AttendanceSignTime, CheckinTimeSettings } from '../../types';
+import type { AttendanceAnalysis, ApprovalItem, AttendanceRecordSummary, AttendanceSignTime, CheckinTimeSettings } from '../../types';
 import { AttendanceSituation } from '../../types';
 import { parseTimestamp, formatDate, formatTime } from '../../utils/date';
 import { DEFAULT_CHECKIN_TIME_SETTINGS } from '../settings';
@@ -18,8 +18,9 @@ export class AttendanceAnalyzer {
   /**
    * 分析考勤数据，返回需要补签的项目列表
    */
-  async analyze(): Promise<ApprovalItem[]> {
+  async analyze(): Promise<AttendanceAnalysis> {
     const approvalList: ApprovalItem[] = [];
+    const warnings: AttendanceAnalysis['warnings'] = [];
 
     // 1. 获取考勤记录列表
     const result = await window.electronAPI?.getAttendanceRecords?.(
@@ -35,15 +36,19 @@ export class AttendanceAnalyzer {
 
     // 2. 分析每条异常记录
     for (const record of records) {
-      if (record.situation !== AttendanceSituation.WARNING) {
+      if (record.monthStatus !== 0 || record.situation !== AttendanceSituation.WARNING) {
         continue;
       }
 
-      const items = await this.analyzeRecord(record);
-      approvalList.push(...items);
+      try {
+        const items = await this.analyzeRecord(record);
+        approvalList.push(...items);
+      } catch {
+        warnings.push({ date: formatDate(record.time), message: '考勤详情或已有补签记录读取失败，请重新分析。' });
+      }
     }
 
-    return approvalList;
+    return { items: approvalList, warnings };
   }
 
   /**
@@ -62,7 +67,7 @@ export class AttendanceAnalyzer {
 
     if (!detailResult?.success || !detailResult.data?.signTimeList) {
       this.warnMalformedAttendanceDetail(dateStr, detailResult?.error || 'missing signTimeList');
-      return items;
+      throw new Error('考勤详情缺失');
     }
 
     const { signTimeList } = detailResult.data;
@@ -84,6 +89,8 @@ export class AttendanceAnalyzer {
       `${recordTime}`
     );
 
+    if (!bdkResult?.success || !Array.isArray(bdkResult.data)) throw new Error('已有补签记录读取失败');
+
     let bdkBegin: string | null = null;
     let bdkEnd: string | null = null;
 
@@ -104,7 +111,8 @@ export class AttendanceAnalyzer {
     }
 
     if (!timeBegin || !timeEnd) {
-      return items;
+      this.warnMalformedAttendanceDetail(dateStr, 'missing time ranges');
+      throw new Error('考勤时段数据不完整');
     }
 
     // 检查是否需要补签上班
