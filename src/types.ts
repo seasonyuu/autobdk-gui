@@ -182,7 +182,7 @@ export interface CheckinTaskState {
   phase: CheckinPhase;
   yearmo: string;
   settings: CheckinTimeSettings;
-  items: ApprovalItem[];
+  items: (ApprovalItem & { selected: boolean })[];
   warnings: AttendanceAnalysis['warnings'];
   error?: string;
 }

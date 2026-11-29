@@ -74,7 +74,7 @@ else
     const month = task.state.yearmo;
     task.discard();
     startTask(month);
-});
+}, (index, selected) => task.setSelected(index, selected), selected => task.selectAll(selected));
 const task = new CheckinManager(state => {
     panel.render(state);
     syncControls();

@@ -85,6 +85,43 @@ test('incomplete analysis and zero-item previews cannot submit', async () => {
     assert.equal(api.submitted(),0); assert.equal(manager.state.phase,incomplete ? 'error' : 'preview');
   }
 });
+test('preview defaults to all selected and submits only selected shifts, with matching progress', async () => {
+  const api = bridge(), submitted = [], pending = deferred(), started = deferred();
+  api.getAttendanceRecordByDate = async () => ({ success: true, data: { signTimeList: signTimeList.map(item => ({ ...item, clockTime: '', statusDesc: '缺卡' })) } });
+  api.startAttendanceApproval = async (_csrf, approval) => { submitted.push(approval); started.resolve(); return pending.promise; };
+  const { CheckinManager } = await load('src/modules/checkin/index.ts', api);
+  const { taskSummary } = await load('src/modules/checkin/ui.ts');
+  const manager = new CheckinManager(() => {}, async () => {});
+  await manager.start('fixture', '202608', settings);
+  assert.deepEqual(Array.from(manager.state.items, item => item.selected), [true, true]);
+  manager.setSelected(0, false);
+  assert.equal(taskSummary(manager.state), '已选 1 / 2 条申请');
+  await manager.start('fixture', '202608', settings);
+  assert.equal(manager.state.items[0].selected, false);
+  const execution = manager.confirm();
+  await started.promise;
+  assert.equal(taskSummary(manager.state), '正在补签 0/1');
+  manager.selectAll(true); manager.setSelected(1, false);
+  assert.deepEqual(Array.from(manager.state.items, item => item.selected), [false, true]);
+  pending.resolve({ success: true }); await execution;
+  assert.equal(submitted.length, 1); assert.equal(submitted[0].clockType, 2); assert.equal(submitted[0].timeRangeId, 'end');
+  assert.deepEqual(Array.from(manager.state.items, item => item.status), ['pending', 'success']);
+  assert.equal(taskSummary(manager.state), '已完成 · 成功 1 条，失败 0 条，未选择 1 条');
+  manager.discard(); await manager.start('fixture', '202608', settings);
+  assert.ok(manager.state.items.every(item => item.selected));
+});
+test('clearing selection prevents configuration and submission requests until items are selected again', async () => {
+  const api = bridge([record(7), record(8)]); let configs = 0, refreshed = 0;
+  const getConfig = api.newSignAgain;
+  api.newSignAgain = async () => { configs++; return getConfig(); };
+  const { CheckinManager } = await load('src/modules/checkin/index.ts', api);
+  const manager = new CheckinManager(() => {}, async () => { refreshed++; });
+  await manager.start('fixture', '202608', settings);
+  manager.selectAll(false); await manager.confirm();
+  assert.equal(manager.state.phase, 'preview'); assert.equal(configs, 0); assert.equal(api.submitted(), 0); assert.equal(refreshed, 0);
+  manager.selectAll(true); await manager.confirm();
+  assert.equal(api.submitted(), 2); assert.equal(refreshed, 1);
+});
 test('partial submission failure preserves each item result', async () => {
   const api=bridge([record(7),record(8)]); let calls=0;
   api.startAttendanceApproval=async () => ++calls === 1 ? {success:true} : {success:false,error:'模拟失败'};

@@ -95,6 +95,9 @@ body.resizing { user-select: none; } body.resizing webview { pointer-events: non
 .task-header button { min-height: 24px; font-size: 12px; }
 .task-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .task-table-scroll { overflow: auto; flex: 1; min-height: 0; }
+.task-selection { width: 76px; white-space: nowrap; }
+.task-selection label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.task-selection input { width: 16px; height: 16px; margin: 0; vertical-align: middle; cursor: pointer; }
 table { border-collapse: collapse; width: 100%; text-align: left; font-size: 12px; }
 th { position: sticky; top: 0; background: var(--surface-muted); color: var(--muted); z-index: 1; font-weight: 500; }
 th, td { padding: 6px 12px; border-bottom: 1px solid var(--line); height: 30px; }

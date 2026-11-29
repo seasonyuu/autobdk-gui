@@ -24,7 +24,10 @@ export class CheckinManager {
             const result = await new AttendanceAnalyzer(csrf, yearmo, { ...settings }).analyze();
             if (generation !== this.generation)
                 return;
-            Object.assign(this.state, result, { phase: result.warnings.length ? 'error' : 'preview' });
+            Object.assign(this.state, result, {
+                items: result.items.map(item => ({ ...item, selected: true })),
+                phase: result.warnings.length ? 'error' : 'preview',
+            });
         }
         catch (error) {
             if (generation !== this.generation)
@@ -34,13 +37,28 @@ export class CheckinManager {
         }
         this.onChange(this.state);
     }
+    setSelected(index: number, selected: boolean): void {
+        if (this.state.phase !== 'preview' || !this.state.items[index])
+            return;
+        this.state.items[index].selected = selected;
+        this.onChange(this.state);
+    }
+    selectAll(selected: boolean): void {
+        if (this.state.phase !== 'preview')
+            return;
+        this.state.items.forEach(item => { item.selected = selected; });
+        this.onChange(this.state);
+    }
     async confirm(): Promise<void> {
-        if (this.state.phase !== 'preview' || !this.state.items.length || this.state.warnings.length)
+        if (this.state.phase !== 'preview' || this.state.warnings.length)
+            return;
+        const selectedItems = this.state.items.filter(item => item.selected);
+        if (!selectedItems.length)
             return;
         this.state.phase = 'processing';
         this.onChange(this.state);
         try {
-            await new CheckinExecutor(this.csrf, () => this.sessionValid).execute(this.state.items, () => this.onChange(this.state));
+            await new CheckinExecutor(this.csrf, () => this.sessionValid).execute(selectedItems, () => this.onChange(this.state));
             this.state.phase = 'completed';
         }
         catch (error) {
