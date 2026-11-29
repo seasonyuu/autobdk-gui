@@ -22,23 +22,23 @@ It is not an official client. Use it only with accounts and attendance systems y
 
 ## Highlights
 
-- **Monthly attendance calendar** - browse current and adjacent months with workday/rest-day state, lunar labels, abnormal indicators, and a custom date detail dialog.
-- **Guided retroactive check-in flow** - scan abnormal attendance records, preview generated requests, confirm manually, then track per-item progress and errors.
-- **Configurable check-in times** - adjust the default morning and evening retroactive times from the settings menu instead of editing code.
+- **Monthly attendance calendar** - browse current and adjacent months with workday/rest-day state, lunar labels, abnormal indicators, and a linked, resizable date detail pane with the selected day’s submitted approval records.
+- **Guided retroactive check-in flow** - analyze the displayed month, review a compact request table, confirm manually, and track progress in a collapsible task panel. A task retains its original month when you browse elsewhere.
+- **Configurable check-in times** - adjust the default morning and evening retroactive times in the unified preferences window.
+- **Desktop workspace** - a compact toolbar, continuous calendar grid, adjustable detail pane, status bar, and light/dark themes that follow the system by default. The default window is 1100×760, with a 960×640 minimum.
 - **Embedded login experience** - open the mobile login page in an Electron WebView with a focused desktop layout.
 - **Cookie tools** - inspect grouped cookies, clear stored login state, and recover when a session expires.
 - **Desktop packaging assets** - generated Windows, macOS, and Linux icons are included for distributable builds.
 
 ## Screenshots
 
-Screenshots are not committed yet. Recommended captures for the project page:
+The following screenshots use offline fixture data, not a real account.
 
-| View | What to capture |
-| --- | --- |
-| Calendar | Month view with normal and abnormal attendance states |
-| Date details | Custom detail dialog for a selected day |
-| Check-in preview | Pending retroactive requests before confirmation |
-| Settings | Configurable morning/evening check-in time dialog |
+![Light desktop workspace](docs/screenshots/desktop-light.png)
+
+![Dark desktop workspace](docs/screenshots/desktop-dark.png)
+
+![Retroactive check-in preview](docs/screenshots/checkin-preview.png)
 
 ## How It Works
 
@@ -50,7 +50,9 @@ AutoBDK GUI keeps the workflow deliberately explicit:
 4. The one-click flow analyzes abnormal days and existing retroactive requests.
 5. You review the generated request list before submission.
 6. The app submits confirmed requests one by one, with progress and failure messages.
-7. The calendar refreshes after the flow finishes.
+7. The task’s month refreshes after the flow finishes; your currently displayed month stays selected.
+
+Arrow keys move the selected calendar day. The detail and task separators can be dragged or adjusted with arrow keys. Preferences include General, Check-in, Login, and Advanced pages. UI preferences are local; active tasks remain in memory and do not resume after quitting.
 
 The app stores local UI settings and Electron session data on the local machine. It does not add analytics or telemetry.
 
@@ -99,9 +101,14 @@ npm run lint
 npm run test:s02
 npm run test:s03
 npm run test:s04
+npm run test:login
+npm run test:desktop
+npm run test:ui
 ```
 
-The current test suite is a set of static contract checks around renderer boundaries, Electron security posture, and failure visibility for attendance approval flows.
+Tests cover renderer boundaries, Electron security posture, login presets, task lifecycle, partial failures, and date selection. `test:ui` builds the app and runs an isolated Electron window with a mock preload, temporary user data, and HTTP(S) blocked. It exercises the real renderer and captures screenshots under `.cache/ui-review/`; no real attendance requests are submitted. A graphical desktop session is required.
+
+See [desktop UI verification](docs/desktop-ui-verification.md) for the exercised scenarios and platform limitations.
 
 ## Project Shape
 
