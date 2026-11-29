@@ -25,11 +25,42 @@ function bridge(records = [record(7)]) {
   };
 }
 
-test('date selection keeps a valid selection, then prefers today, anomaly, first in-month date', async () => {
+test('date selection keeps a valid selection, then prefers today, anomaly, first period date', async () => {
   const { chooseDate } = await load('src/modules/calendar.ts');
   const days = [record(1,{ situation:0 }), record(2), record(3,{ isToday:1 }), record(31,{ monthStatus:1 })];
-  assert.equal(chooseDate(days,1),1); assert.equal(chooseDate(days,31),3);
-  assert.equal(chooseDate(days.slice(0,2)),2); assert.equal(chooseDate(days.slice(0,1)),1); assert.equal(chooseDate([]),undefined);
+  assert.equal(chooseDate(days,days[0].time),days[0].time); assert.equal(chooseDate(days,days[3].time),days[2].time);
+  assert.equal(chooseDate(days.slice(0,2)),days[1].time); assert.equal(chooseDate(days.slice(0,1)),days[0].time); assert.equal(chooseDate([]),undefined);
+});
+test('attendance calendar orders previous-month dates first and preserves missing dates and weekday alignment', async () => {
+  const { getCalendarDays, chooseDate } = await load('src/modules/calendar.ts');
+  const previous = record(26, { time: new Date(2026, 6, 26).getTime()/1000 });
+  const current = record(1);
+  const data = { attendanceArchive: { yearmo: '202608', begin: '2026-7-26', end: '2026-8-25' }, records: [current, record(26), previous] };
+  const days = getCalendarDays(data);
+  assert.equal(days.length, 31);
+  assert.deepEqual(Array.from(days.slice(0, 8), day => day.date.getDate()), [26,27,28,29,30,31,1,2]);
+  assert.equal(days[0].date.getDay(), 0);
+  assert.equal(days[0].record, previous); assert.equal(days[6].record, current);
+  assert.equal(days[1].record, undefined);
+  assert.equal(days.at(-1).date.getDate(), 25);
+  assert.equal(chooseDate([current, previous]), previous.time);
+  assert.equal(chooseDate([current, previous], current.time), current.time);
+});
+test('attendance periods handle year boundaries, leap February and the default 26–25 period', async () => {
+  const { getCalendarDays } = await load('src/modules/calendar.ts');
+  for (const [yearmo, begin, end, length] of [
+    ['202601', '2025-12-26', '2026-01-25', 31],
+    ['202403', '2024-02-26', '2024-03-25', 29],
+    ['202603', '2026-02-26', '2026-03-25', 28],
+    ['202611', '', '', 31],
+  ]) {
+    const days = getCalendarDays({ attendanceArchive: { yearmo, begin, end }, records: [] });
+    assert.equal(days.length, length);
+    assert.equal(days[0].date.getDate(), 26); assert.equal(days.at(-1).date.getDate(), 25);
+    assert.equal(days.at(-1).date.getMonth() + 1, Number(yearmo.slice(4)));
+    if (yearmo === '202601') assert.equal(days[0].date.getFullYear(), 2025);
+    if (yearmo === '202403') assert.equal(days[3].date.getDate(), 29);
+  }
 });
 test('time visibility requires both monthly display flags', async () => {
   const { canShowTimes } = await load('src/modules/calendar.ts');

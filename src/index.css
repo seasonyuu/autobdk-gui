@@ -64,6 +64,7 @@ button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(
 .today .day-number { color: #fff; background: var(--accent); border-radius: 50%; }
 :root[data-theme='dark'] .today .day-number { color: #101d36; }
 .day-lunar { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-month { color: var(--ink); margin-right: 5px; }
 .day-times { display: grid; grid-template-columns: 1fr; grid-auto-rows: 14px; font-size: 12px; line-height: 14px; color: var(--muted); flex-shrink: 0; }
 .day-times span { white-space: nowrap; }
 .day-status { display: flex; align-items: center; gap: 3px; margin-top: auto; min-height: 17px; flex-shrink: 0; color: var(--warning); font-size: 11px; }

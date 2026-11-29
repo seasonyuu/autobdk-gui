@@ -218,7 +218,7 @@ async function selectDate(record: AttendanceRecordSummary): Promise<void> {
         el('detail-request-state').textContent = '正在更新详情…';
         try {
             const date = new Date(record.time * 1000);
-            const key = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(record.date).padStart(2, '0')}`;
+            const key = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
             const result = await window.electronAPI.getAttendanceRecordByDate(csrf, key);
             if (!isCurrent()) return;
             if (!result.success || !result.data || !Array.isArray(result.data.signTimeList)) throw new Error('日期详情读取失败');
