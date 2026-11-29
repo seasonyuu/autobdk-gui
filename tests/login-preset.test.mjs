@@ -182,8 +182,13 @@ test('all WebView opening paths register handlers before loading and prefill aft
   assert.equal(applied.length, 0);
   webviews[0].domReady(loginUrl);
   assert.deepEqual(applied, [1]);
+  // A failed session check calls showLoginPage again while the user is filling out SSO.
+  manager.showLoginPage();
+  assert.equal(manager.getWebView(), webviews[0]);
+  assert.equal(webviews[0].getURL(), loginUrl, 'session checks must preserve the active SSO form');
   manager.destroy();
   manager.showLoginPage();
+  assert.equal(webviews[1].src, 'https://e.xinrenxinshi.com/');
   webviews[1].domReady(loginUrl);
   manager.destroy();
   manager.create();
