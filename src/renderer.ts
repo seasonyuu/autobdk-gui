@@ -9,6 +9,7 @@ import { WebViewManager } from './modules/webview';
 import { CookieManager } from './modules/cookies';
 import { CheckinManager } from './modules/checkin';
 import { SettingsManager } from './modules/settings';
+import { initializeLoginPresetDialog } from './modules/login-preset-settings';
 import { getAdjacentMonth } from './utils/date';
 import { toggleDropdown, closeAllDropdowns } from './utils/dom';
 
@@ -75,10 +76,11 @@ const checkinDialogCloseBtn = document.getElementById('checkin-dialog-close-btn'
 
 const authManager = new AuthManager();
 const calendarManager = new CalendarManager(calendarContainer);
-const webviewManager = new WebViewManager(webviewContainer, leftContent, quickCheckinFab);
+const webviewManager = new WebViewManager(webviewContainer, leftContent, quickCheckinFab, (message) => showAppNotice('登录预填', message, 'warning'));
 const cookieManager = new CookieManager(showAppConfirm, showAppNotice);
 const settingsManager = new SettingsManager();
 let hasLoginPromptShown = false;
+initializeLoginPresetDialog();
 
 // ==================== Helper Functions ====================
 

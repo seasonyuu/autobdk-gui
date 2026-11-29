@@ -15,7 +15,8 @@
     "lint": "eslint --ext .ts,.tsx .",
     "test:s02": "node --test tests/s02-boundary-contract.test.mjs",
     "test:s03": "node --test tests/s03-electron-security-contract.test.mjs",
-    "test:s04": "node --test tests/s04-failure-visibility-contract.test.mjs"
+    "test:s04": "node --test tests/s04-failure-visibility-contract.test.mjs",
+    "test:login": "node --test tests/login-preset.test.mjs"
   },
   "keywords": [],
   "author": {

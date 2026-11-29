@@ -1862,3 +1862,71 @@ button:focus-visible,
     transition-duration: 0.01ms !important;
   }
 }
+
+.login-preset-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  background: var(--surface-solid);
+  box-shadow: 0 24px 80px rgba(24, 48, 44, 0.2);
+}
+
+.login-preset-dialog::backdrop {
+  background: rgba(24, 48, 44, 0.42);
+}
+
+#login-password-confirm-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.login-preset-dialog .dialog-container {
+  width: 100%;
+  max-height: none;
+  margin: 0;
+}
+
+.login-preset-fields {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.login-preset-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.login-preset-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface-solid);
+  font: inherit;
+}
+
+.login-preset-input:focus-visible {
+  outline: 3px solid rgba(15, 118, 110, 0.16);
+  border-color: var(--accent);
+}
+
+.login-preset-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.login-preset-dialog button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}

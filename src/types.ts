@@ -10,6 +10,22 @@ export type IpcResult<T = void> =
 export type ElectronCookie = Cookie;
 export type CookieList = ElectronCookie[];
 
+export interface LoginPreset {
+  enabled: boolean;
+  method: 'phone' | 'email';
+  account: string;
+  hasPassword: boolean;
+}
+
+export interface SaveLoginPresetRequest {
+  enabled: boolean;
+  method: 'phone' | 'email';
+  account: string;
+  password: { action: 'keep' | 'clear' } | { action: 'replace'; value: string };
+}
+
+export type LoginAutofillStatus = 'filled' | 'skipped' | 'cancelled' | 'timeout';
+
 /**
  * 用户信息
  */

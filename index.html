@@ -24,6 +24,10 @@
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
               <span>补签时间设置</span>
             </button>
+            <button id="login-preset-menu-item" class="dropdown-menu-item">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 16a3 3 0 0 1 6 0"/><path d="M15 9h3M15 13h3"/></svg>
+              <span>登录预设</span>
+            </button>
             <button id="view-cookies-menu-item" class="dropdown-menu-item">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4h6l1 2h3v14H5V6h3l1-2Z"/><path d="M9 11h6"/><path d="M9 15h4"/></svg>
               <span>查看 Cookie</span>
@@ -123,6 +127,56 @@
         </div>
       </div>
     </div>
+
+    <dialog id="login-preset-dialog" class="login-preset-dialog" aria-labelledby="login-preset-title">
+      <form id="login-preset-form" class="dialog-container settings-dialog-container" aria-labelledby="login-preset-title">
+        <div class="dialog-header">
+          <h3 id="login-preset-title">登录预设</h3>
+          <button id="login-preset-close" type="button" class="dialog-close-btn" aria-label="关闭">×</button>
+        </div>
+        <div class="dialog-body settings-dialog-body">
+          <p class="settings-dialog-help">下次打开登录页时，自动选择登录方式并填入账号。保存密码后会切换到密码登录。</p>
+          <fieldset id="login-preset-fields" class="login-preset-fields">
+            <label class="login-preset-toggle"><input id="login-preset-enabled" type="checkbox" />启用登录预填</label>
+            <label class="settings-field" for="login-preset-method">
+              <span class="settings-field-label">默认登录方式</span>
+              <select id="login-preset-method" class="login-preset-input"><option value="phone">手机号</option><option value="email">邮箱</option></select>
+            </label>
+            <label class="settings-field" for="login-preset-account">
+              <span id="login-preset-account-label" class="settings-field-label">手机号（+86）</span>
+              <input id="login-preset-account" class="login-preset-input" type="tel" autocomplete="off" maxlength="320" />
+            </label>
+            <label class="settings-field" for="login-preset-password">
+              <span class="settings-field-label">登录密码（可选）</span>
+              <input id="login-preset-password" class="login-preset-input" type="password" autocomplete="new-password" maxlength="4096" aria-describedby="login-preset-password-status" />
+              <span id="login-preset-password-status" class="login-preset-hint"></span>
+            </label>
+            <button id="login-preset-clear-password" type="button" class="checkin-btn btn-danger">清除已保存密码</button>
+          </fieldset>
+          <div id="login-preset-message" class="settings-message" role="status" aria-live="polite"></div>
+        </div>
+        <div class="settings-dialog-actions">
+          <button id="login-preset-clear" type="button" class="checkin-btn checkin-btn-cancel">清除预设</button>
+          <button id="login-preset-save" type="submit" class="checkin-btn checkin-btn-primary">保存设置</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="login-password-confirm-dialog" class="login-preset-dialog" aria-labelledby="login-password-confirm-title" aria-describedby="login-password-confirm-message">
+      <form method="dialog" class="dialog-container app-confirm-container">
+        <div class="dialog-header">
+          <h3 id="login-password-confirm-title">清除已保存密码？</h3>
+          <button class="dialog-close-btn" value="cancel" aria-label="关闭确认">×</button>
+        </div>
+        <div class="dialog-body app-confirm-body">
+          <p id="login-password-confirm-message" class="app-confirm-message">确认后，点击「保存设置」将清除本机保存的登录密码。之后登录需要手动输入密码，或重新设置预设密码。</p>
+        </div>
+        <div class="settings-dialog-actions">
+          <button class="checkin-btn checkin-btn-cancel" value="cancel" autofocus>取消</button>
+          <button class="checkin-btn btn-danger" value="confirm">确认清除</button>
+        </div>
+      </form>
+    </dialog>
 
     <!-- Cookie Dialog Modal -->
     <div id="cookie-dialog" class="dialog-overlay hidden">

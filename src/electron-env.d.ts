@@ -6,11 +6,19 @@ import type {
   AttendanceRecordsResult,
   CookieList,
   IpcResult,
+  LoginPreset,
+  SaveLoginPresetRequest,
+  LoginAutofillStatus,
   NewSignAgainResult,
   VerifyCookiesResult,
 } from './types';
 
 export interface IElectronAPI {
+  getLoginPreset: () => Promise<IpcResult<LoginPreset>>;
+  saveLoginPreset: (request: SaveLoginPresetRequest) => Promise<IpcResult<LoginPreset>>;
+  clearLoginPreset: () => Promise<IpcResult<LoginPreset>>;
+  applyLoginPreset: (webContentsId: number) => Promise<IpcResult<LoginAutofillStatus>>;
+
   // Device & Cookie Management
   enableDeviceEmulation: (webContentsId: number, width?: number, height?: number) => void;
   startCookieMonitoring: (webContentsId: number) => void;

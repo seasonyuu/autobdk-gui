@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- Serve with `npx vite --host 127.0.0.1`, then open /tests/login-autofill.fixture.html. -->
+<meta charset="utf-8">
+<title>Login autofill browser checks</title>
+<button id="run">Run autofill checks</button>
+<pre id="results" role="status"></pre>
+<button id="cancel-check">Start user input cancellation check</button>
+<pre id="cancel-result" role="status"></pre>
+<label>Employee login script with dummy email and password<textarea id="script" readonly></textarea></label>
+<script type="module">
+import { fillLoginForm, loginAutofillScript } from '/src/main-lib/login-autofill.ts';
+const results = document.querySelector('#results');
+document.querySelector('#script').value = loginAutofillScript({ method: 'email', account: 'autobdk-fixture@example.invalid', password: 'Dummy-only-42!' });
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function fixture({ initialMethod = 'phone', delayed = false, preset, existing = false, cancel = false, timeout = false }) {
+  const frame = document.createElement('iframe');
+  frame.srcdoc = '<!doctype html><div id="form"></div>';
+  document.body.append(frame);
+  await new Promise(resolve => frame.onload = resolve);
+  const win = frame.contentWindow, doc = frame.contentDocument;
+  let method = initialMethod, passwordMode = false, events = 0, submissions = 0;
+  function render() {
+    doc.querySelector('#form').innerHTML = `<form>
+      <div><li class="xin-flex-tabs-item ${method === 'phone' ? 'active' : ''}"><span class="label-f">手机号</span></li>
+      <li class="xin-flex-tabs-item ${method === 'email' ? 'active' : ''}"><span class="label-f">邮箱</span></li></div>
+      <input name="mobile" hidden value="hidden input">
+      <input name="email" hidden value="hidden email">
+      <input name="${method === 'phone' ? 'mobile' : 'email'}" ${existing ? 'value="user supplied"' : ''}>
+      ${passwordMode ? '<input type="password">' : '<span id="password-mode">密码登录</span>'}
+      <input type="checkbox"><button type="submit">登录</button></form>`;
+    doc.querySelectorAll('li').forEach((tab, i) => tab.onclick = () => { method = i ? 'email' : 'phone'; setTimeout(render, 20); });
+    const passwordSwitch = doc.querySelector('#password-mode');
+    if (passwordSwitch) passwordSwitch.onclick = () => { passwordMode = true; setTimeout(render, 20); };
+    doc.querySelector('form').onsubmit = e => { e.preventDefault(); submissions++; };
+    doc.querySelector('form').oninput = () => events++;
+  }
+  if (!timeout) {
+    if (delayed) setTimeout(render, 50);
+    else render();
+  }
+  const script = `(${fillLoginForm.toString()})(${JSON.stringify(preset)}, () => true)`;
+  const outcome = win.eval(script);
+  if (cancel) win.dispatchEvent(new win.Event('pagehide'));
+  const status = await outcome;
+  if (timeout) assert(status === 'timeout', 'times out');
+  else if (cancel || existing) assert(status === 'cancelled', 'respects cancellation/existing input');
+  else {
+    assert(status === 'filled', 'fills form');
+    const input = doc.querySelector(`input[name="${preset.method === 'phone' ? 'mobile' : 'email'}"]:not([hidden])`);
+    assert(input.value === preset.account, 'correct account field');
+    assert(events === (preset.password ? 2 : 1), 'input events reach framework');
+    assert(doc.querySelector('input[hidden]').value === 'hidden input', 'hidden field untouched');
+    assert(!doc.querySelector('input[type="checkbox"]').checked && submissions === 0, 'user retains submit and consent');
+    assert(passwordMode === Boolean(preset.password), 'password mode only selected when configured');
+    if (preset.password) assert(doc.querySelector('input[type="password"]').value === preset.password, 'password preserved literally');
+    input.value = 'user edit';
+    doc.querySelector('form').append(doc.createElement('span'));
+    await delay(30);
+    assert(input.value === 'user edit', 'observer stopped');
+    assert(await win.eval(script) === 'skipped', 'once per document');
+  }
+  frame.remove();
+}
+
+document.querySelector('#run').onclick = async () => {
+  results.textContent = 'Running…';
+  document.querySelector('#run').disabled = true;
+  try {
+    let count = 0;
+    for (const method of ['phone', 'email']) {
+      for (const password of [undefined, 'dummy"<&\\password']) {
+        await fixture({ preset: { method, account: method === 'phone' ? '13800000000' : 'fixture@example.invalid', password }, delayed: true });
+        count++;
+      }
+    }
+    const preset = { method: 'phone', account: '13800000000' };
+    await fixture({ preset, existing: true }); count++;
+    await fixture({ preset, delayed: true, cancel: true }); count++;
+    await fixture({ preset, timeout: true }); count++;
+    results.textContent = `${count} browser scenarios passed`;
+  } catch (error) { results.textContent = 'FAILED: ' + error.message; }
+  document.querySelector('#run').disabled = false;
+};
+</script>
+
+<script type="module">
+import { fillLoginForm } from '/src/main-lib/login-autofill.ts';
+document.querySelector('#cancel-check').onclick = async () => {
+  const frame = document.createElement('iframe');
+  frame.id = 'user-input-frame';
+  frame.srcdoc = '<input name="mobile" aria-label="账号">';
+  document.body.append(frame);
+  await new Promise(resolve => frame.onload = resolve);
+  document.querySelector('#cancel-result').textContent = 'Waiting for user input';
+  const status = await frame.contentWindow.eval(`(${fillLoginForm.toString()})({method:'phone',account:'13800000000'}, () => true)`);
+  document.querySelector('#cancel-result').textContent = status === 'cancelled' ? 'User input cancellation passed' : 'FAILED: ' + status;
+};
+</script>

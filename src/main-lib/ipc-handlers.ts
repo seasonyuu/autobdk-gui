@@ -1,6 +1,8 @@
 import { ipcMain, webContents, session } from 'electron';
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import { cookieStore } from './cookie-store';
+import { loginPresetStore } from './login-preset-store';
+import { isLoginPresetTarget, loginAutofillScript } from './login-autofill';
 import {
   common,
   getAttendanceRecordList,
@@ -17,6 +19,9 @@ import type {
   AttendanceRecordsResult,
   CookieList,
   IpcResult,
+  LoginPreset,
+  SaveLoginPresetRequest,
+  LoginAutofillStatus,
   NewSignAgainResult,
   VerifyCookiesResult,
 } from '../types';
@@ -78,6 +83,36 @@ const registerTrustedIpcHandle = <Args extends unknown[], Result>(
 };
 
 export function registerIpcHandlers() {
+  registerTrustedIpcHandle('get-login-preset', (): IpcResult<LoginPreset> => {
+    try { return { success: true, data: loginPresetStore.get() }; }
+    catch (error) { return { success: false, error: toIpcError(error) }; }
+  });
+  registerTrustedIpcHandle('save-login-preset', (_event, request: SaveLoginPresetRequest): IpcResult<LoginPreset> => {
+    try { return { success: true, data: loginPresetStore.save(request) }; }
+    catch (error) { return { success: false, error: toIpcError(error) }; }
+  });
+  registerTrustedIpcHandle('clear-login-preset', (): IpcResult<LoginPreset> => {
+    try { return { success: true, data: loginPresetStore.clear() }; }
+    catch (error) { return { success: false, error: toIpcError(error) }; }
+  });
+  registerTrustedIpcHandle('apply-login-preset', async (event, id: number): Promise<IpcResult<LoginAutofillStatus>> => {
+    const target = Number.isInteger(id) ? webContents.fromId(id) : undefined;
+    if (event.senderFrame !== event.sender.mainFrame ||
+        !isLoginPresetTarget(target, event.sender, session.fromPartition('persist:mobile'))) {
+      return { success: true, data: 'skipped' };
+    }
+    let values;
+    try { values = loginPresetStore.forAutofill(); }
+    catch (error) { return { success: false, error: toIpcError(error) }; }
+    if (!values) return { success: true, data: 'skipped' };
+    try {
+      const status: LoginAutofillStatus = await target.executeJavaScriptInIsolatedWorld(1001, [{ code: loginAutofillScript(values) }]);
+      return { success: true, data: status };
+    } catch {
+      return { success: false, error: '登录预填未完成，可手动填写账号和密码。' };
+    }
+  });
+
   // ==================== Device Emulation ====================
   
   registerTrustedIpcOn('enable-device-emulation', (_event, webContentsId: number, width?: number, height?: number) => {

@@ -9,6 +9,10 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> => {
 };
 
 const electronAPI: IElectronAPI = {
+  getLoginPreset: () => invoke('get-login-preset'),
+  saveLoginPreset: (request) => invoke('save-login-preset', request),
+  clearLoginPreset: () => invoke('clear-login-preset'),
+  applyLoginPreset: (webContentsId) => invoke('apply-login-preset', webContentsId),
   enableDeviceEmulation: (webContentsId, width, height) => {
     ipcRenderer.send('enable-device-emulation', webContentsId, width, height);
   },

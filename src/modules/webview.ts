@@ -1,17 +1,9 @@
-const XINRENXINSHI_LOGIN_ORIGIN = 'https://e.xinrenxinshi.com';
+import { XINRENXINSHI_LOGIN_ORIGIN, isAllowedWebViewUrl, isLoginPresetUrl } from '../shared/login-policy';
 const XINRENXINSHI_LOGIN_URL = `${XINRENXINSHI_LOGIN_ORIGIN}/`;
 
 type WebViewUrlEvent = Event & {
   url?: string;
   preventDefault: () => void;
-};
-
-const isAllowedWebViewUrl = (targetUrl: string): boolean => {
-  try {
-    return new URL(targetUrl).origin === XINRENXINSHI_LOGIN_ORIGIN;
-  } catch {
-    return false;
-  }
 };
 
 const toSafeUrlForLog = (targetUrl: string): string => {
@@ -37,7 +29,8 @@ export class WebViewManager {
   constructor(
     private container: HTMLDivElement,
     private leftContent?: HTMLElement,
-    private fab?: HTMLElement
+    private fab?: HTMLElement,
+    private onAutofillNotice?: (message: string) => void
   ) {}
 
   /**
@@ -61,7 +54,7 @@ export class WebViewManager {
   }
 
   private loadLoginPageIfNeeded(): void {
-    if (!this.webview) return;
+    if (!this.webview || !this.isEnvReady) return;
 
     const currentUrl =
       typeof this.webview.getURL === 'function'
@@ -107,10 +100,7 @@ export class WebViewManager {
       this.webview.setAttribute('allowpopups', 'false');
       // 通过属性提前设置 UA，避免提前调用 getWebContentsId 触发错误
       this.webview.setAttribute('useragent', this.mobileUserAgent);
-      this.webview.src = XINRENXINSHI_LOGIN_URL;
 
-      this.container.appendChild(this.webview);
-      console.log('WebView appended, container children:', this.container.childElementCount);
     } catch (err) {
       console.error('Failed to create WebView:', err);
       this.webview = null;
@@ -120,6 +110,7 @@ export class WebViewManager {
     // Setup webview event listeners
     this.webview.addEventListener('dom-ready', () => {
       console.log('WebView loaded successfully');
+      void this.applyLoginPreset();
 
       if (!this.isEnvReady && this.webview) {
         this.webview.setUserAgent(this.mobileUserAgent);
@@ -163,6 +154,8 @@ export class WebViewManager {
       }, 300); // Wait 300ms after resize stops
     });
 
+    this.webview.src = XINRENXINSHI_LOGIN_URL;
+    this.container.appendChild(this.webview);
     this.resizeObserver.observe(this.webview);
 
     console.log('WebView created and initialized');
@@ -214,6 +207,7 @@ export class WebViewManager {
   showLoginPage(): void {
     if (!this.webview) {
       this.create();
+      return;
     }
     if (!this.webview) return;
 
@@ -228,6 +222,19 @@ export class WebViewManager {
    */
   isCreated(): boolean {
     return this.webview !== null;
+  }
+
+  private async applyLoginPreset(): Promise<void> {
+    const webview = this.webview;
+    if (!webview || !isLoginPresetUrl(webview.getURL())) return;
+    try {
+      const result = await window.electronAPI.applyLoginPreset(webview.getWebContentsId());
+      if (this.webview !== webview || !isLoginPresetUrl(webview.getURL())) return;
+      if (!result.success) this.onAutofillNotice?.(result.error);
+      else if (result.data === 'timeout') this.onAutofillNotice?.('未识别到登录表单，请手动填写账号和密码。');
+    } catch {
+      if (this.webview === webview) this.onAutofillNotice?.('登录预填未完成，请手动填写账号和密码。');
+    }
   }
 
   private guardWebViewUrl(event: WebViewUrlEvent, kind: 'navigation' | 'new-window'): void {
