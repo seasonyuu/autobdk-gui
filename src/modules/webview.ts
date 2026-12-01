@@ -52,23 +52,6 @@ export class WebViewManager {
     console.log(`Device metrics updated: ${viewportWidth}x${viewportHeight}`);
   }
 
-  private loadLoginPageIfNeeded(): void {
-    if (!this.webview || !this.isEnvReady) return;
-
-    const currentUrl =
-      typeof this.webview.getURL === 'function'
-        ? this.webview.getURL()
-        : this.webview.getAttribute('src');
-
-    if (currentUrl === XINRENXINSHI_LOGIN_URL) return;
-
-    if (typeof this.webview.loadURL === 'function') {
-      this.webview.loadURL(XINRENXINSHI_LOGIN_URL);
-    } else {
-      this.webview.setAttribute('src', XINRENXINSHI_LOGIN_URL);
-    }
-  }
-
   /**
    * 创建并初始化 WebView
    */
@@ -197,19 +180,14 @@ export class WebViewManager {
   }
 
   /**
-   * 强制显示登录页（若未创建则创建）
+   * 显示登录页。Cookie 校验可能反复调用此方法，需保留当前 SSO 表单。
    */
   showLoginPage(): void {
     if (!this.webview) {
       this.create();
       return;
     }
-    if (!this.webview) return;
-
-    // 确保容器显示
     this.container.style.display = 'flex';
-
-    this.loadLoginPageIfNeeded();
   }
 
   /**
